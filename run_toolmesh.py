@@ -24,11 +24,11 @@ def find_available_port(start_port: int, host: str = "127.0.0.1") -> int:
     raise OSError(f"No available port at or above {start_port}")
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description="ToolMesh - MCP compatibility testing")
     ap.add_argument("--port", type=int, default=8420)
     ap.add_argument("--no-browser", action="store_true")
-    args = ap.parse_args()
+    args = ap.parse_args(argv)
 
     if sys.version_info < (3, 10):
         print('ToolMesh needs Python 3.10 or newer.')

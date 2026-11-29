@@ -45,10 +45,10 @@ ToolMesh is a local, single-user Python web app. `run_toolmesh.py` launches Uvic
 - [x] Commit Phase 4 after verification.
 
 ### Phase 5 — CLI
-- [ ] Add `toolmesh serve` and `toolmesh test` for stdio, URL, and config targets.
-- [ ] Support console, JSON, JUnit XML, Markdown, and HTML output.
-- [ ] Implement `--fail-under` and regression-aware `--baseline`.
-- [ ] Add focused tests and documentation; run all tests; commit (if Git is available).
+- [x] Add `toolmesh serve` and `toolmesh test` for stdio, URL, and config targets.
+- [x] Support console, JSON, JUnit XML, Markdown, and self-contained HTML output.
+- [x] Implement `--fail-under` and regression-aware `--baseline`.
+- [x] Add focused tests and documentation; run all tests; commit (if Git is available).
 
 ### Phase 6 — CI integration
 - [ ] Add a reusable GitHub Action that installs ToolMesh, tests an MCP server, uploads an HTML report, and posts a summary.
@@ -98,3 +98,5 @@ ToolMesh is a local, single-user Python web app. `run_toolmesh.py` launches Uvic
 - Skipped: standalone `node --check` was unavailable because Node.js is not installed. The dashboard's JavaScript did execute in the integrated browser during the end-to-end run.
 - Phase 4 hardened same-server comparison API validation, reports newly failing checks as regressions, exposes check coverage/status changes and tool metadata/schema-contract changes, and displays those changes in the dashboard and HTML report.
 - Phase 4 validation: `python -m pytest -q` — 63 passed, 18 subtests passed; `python tests/smoke_test.py` — passed; `python -m compileall -q toolmesh examples tests run_toolmesh.py` — passed; `python -m pip check` — passed. Browser verification ran the bundled server twice and confirmed the selected-run comparison UI rendered “NO REGRESSIONS” for unchanged runs.
+- Phase 5 added `python -m toolmesh serve` and `test`, with stdio/URL/JSON-config targets, no-shell Windows command parsing, explicit tool-execution consent, validated config values, five report formats, output files, score thresholds, and baseline regression exit codes. README CLI and pytest instructions were added.
+- Phase 5 validation: focused CLI/startup tests — 10 passed, 5 subtests passed; full suite — 70 passed, 23 subtests passed; smoke test — passed (the expected invalid-JSON diagnostic is exercised by its stdout-pollution scenario); `compileall`, `git diff --check`, and `pip check` — passed. A live `python -m toolmesh test` run against `examples/demo_server.py` completed successfully in discovery-only mode.

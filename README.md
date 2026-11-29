@@ -29,11 +29,41 @@ Self-check (runs the engine against the bundled demo server):
 .\.venv\Scripts\python.exe tests\smoke_test.py
 ```
 
-Run the unit and API regression tests:
+Run the unit and API regression tests with pytest:
 
 ```powershell
-.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+.\.venv\Scripts\python.exe -m pytest -q
 ```
+
+## CLI
+
+The CLI is available as `python -m toolmesh` now; Phase 9 will also install the
+short `toolmesh` command.
+
+```powershell
+# Start the local dashboard (port fallback and browser opening match the launcher)
+.\.venv\Scripts\python.exe -m toolmesh serve
+
+# Test without executing tools; stdio command arguments are passed without a shell
+.\.venv\Scripts\python.exe -m toolmesh test --stdio "python server.py" --format console
+.\.venv\Scripts\python.exe -m toolmesh test --url http://127.0.0.1:8000/mcp --format json --output report.json
+.\.venv\Scripts\python.exe -m toolmesh test --url http://127.0.0.1:8000/sse --transport sse --format html --output report.html
+
+# Execute read-only tools only after explicit consent; fail CI below a score threshold
+.\.venv\Scripts\python.exe -m toolmesh test --stdio "python server.py" --execute-mode read_only --consent --fail-under 80
+
+# Compare with the prior ToolMesh JSON report and fail if regressions are detected
+.\.venv\Scripts\python.exe -m toolmesh test --config server.json --baseline previous.json --format junit --output results.xml
+```
+
+`--config` accepts JSON containing a `server` object and optional `options`
+object. A top-level server object with a separate `options` key is also
+accepted. Execution defaults to discovery-only; running tools requires
+`--execute-mode` and `--consent`. Potentially destructive tools additionally
+require `--execute-mode all --unsafe-tools --unsafe-tool-consent`. Formats are
+`console`, `json`, `junit`, `markdown`, and self-contained `html`. A failed
+check, `--fail-under` threshold, or detected baseline regression returns a
+non-zero exit code.
 
 ## First test in 30 seconds
 
