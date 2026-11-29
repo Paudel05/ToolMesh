@@ -7,7 +7,7 @@ ToolMesh is a small, single-user local application:
 1. `run_toolmesh.py` launches Uvicorn bound to `127.0.0.1`.
 2. Starlette serves the REST API and dependency-free static dashboard.
 3. The dashboard stores server profiles in SQLite and starts test runs through the API.
-4. Each run executes in a background thread with its own event loop and connects through the official MCP Python SDK over stdio or Streamable HTTP.
+4. Each run executes in a background thread with its own event loop and connects through the official MCP Python SDK over stdio, Streamable HTTP, or legacy SSE.
 5. The engine records protocol, discovery, schema, tool-call, timing, configuration, and error checks. Reports are saved in SQLite and can be exported as HTML or JSON.
 6. Comparison logic highlights check, schema, tool-surface, and latency changes between completed runs.
 

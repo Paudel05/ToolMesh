@@ -4,6 +4,10 @@
 
 **Historical evidence notice:** The results below were collected before the advanced-probe consent gates and report-export minimization were added. They are not post-change verification; rerun focused regressions and the final campaign before release.
 
+## Transport and configuration regression tests
+
+The Phase 2 automated tests exercise the bundled demo with the official MCP Python SDK over authenticated Streamable HTTP and legacy SSE, and cover saved auth/timeout settings, preserving masked credentials, the non-persisting connection test endpoint, and SQLite migration from the earlier profile schema. This verifies ToolMesh's reference-client paths; it is not third-party client certification.
+
 ## Live browser and Windows launch
 
 Started the application through `start_toolmesh.bat` on Windows with a temporary `TOOLMESH_DATA` directory, then used the integrated browser to exercise the dashboard.
@@ -44,7 +48,7 @@ The smoke test intentionally launches a broken demo process that writes non-JSON
 
 - No independent third-party MCP server or client (Claude Desktop, VS Code, Cursor, etc.) was available; no compatibility certification is claimed.
 - Protocol coverage was verified through `2025-11-25`. The `2026-07-28` revision is not supported/verified by the pinned SDK.
-- Legacy HTTP+SSE, interactive OAuth, sampling/elicitation round-trips, and third-party server/client compatibility are not covered. The advanced negative-input and repeatability probes are now implemented behind explicit safeguards but have not yet been validated after that change.
+- Interactive OAuth, sampling/elicitation round-trips, and third-party server/client compatibility are not covered. Legacy SSE transport is covered by the bundled demo integration test.
 - Node.js was unavailable for `node --check`; browser-loaded frontend routes were exercised in the integrated browser instead.
 - GitHub Actions was not run: this workspace is not a Git repository and has no remote.
 - No complete transitive dependency lock, project license, encrypted secret store, process sandbox, or hosted deployment was verified.

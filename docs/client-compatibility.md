@@ -51,13 +51,13 @@ On macOS/Linux, change `command` to `${workspaceFolder}/.venv/bin/python` and th
 
 ## Other MCP clients
 
-Most stdio clients need the same four pieces: command, arguments, working directory if needed, and explicitly configured environment. For a remote server, use its Streamable HTTP endpoint and the client's supported authentication mechanism. Avoid putting credentials in source-controlled config.
+Most stdio clients need the same four pieces: command, arguments, working directory if needed, and explicitly configured environment. For a remote server, use its Streamable HTTP or legacy SSE endpoint and the client's supported authentication mechanism. Avoid putting credentials in source-controlled config.
 
 ## Verified scope and limitations
 
-- **Verified here:** ToolMesh's browser dashboard ran its own reference client (official MCP Python SDK 2.3.0) against the bundled demo over stdio and authenticated Streamable HTTP. Current local results, including safety-limited skipped checks, are recorded in [verification status](verification.md).
+- **Verified here:** ToolMesh's automated tests run its reference client (official MCP Python SDK 2.3.0) against the bundled demo over stdio, authenticated Streamable HTTP, and legacy SSE. Current local results, including safety-limited skipped checks, are recorded in [verification status](verification.md).
 - **Not certified:** Claude Desktop, VS Code, Cursor, or another third-party host has not been launched in this environment. The JSON snippets are based on vendor/MCP configuration docs, not observed client executions.
 - **Protocol scope:** the current SDK run negotiates through `2025-11-25`; the newer `2026-07-28` protocol revision and its stateless transport behavior are not tested by this ToolMesh version.
-- **Transport scope:** ToolMesh tests stdio and Streamable HTTP. Legacy HTTP+SSE, interactive OAuth, sampling, elicitation round-trips, and client-specific UI behavior are not covered.
+- **Transport scope:** ToolMesh tests stdio, Streamable HTTP, and legacy SSE. Interactive OAuth, sampling, elicitation round-trips, and client-specific UI behavior are not covered.
 
 For current client syntax and trust requirements, see [Claude Desktop local-server guidance](https://modelcontextprotocol.io/docs/develop/connect-local-servers), [VS Code MCP server guidance](https://code.visualstudio.com/docs/agent-customization/mcp-servers), and the [MCP Inspector](https://modelcontextprotocol.io/docs/tools/inspector). Client settings change over time; consult the current vendor docs before distributing a config.

@@ -23,6 +23,11 @@ CREATE TABLE IF NOT EXISTS servers (
     transport TEXT NOT NULL,
     command TEXT, args TEXT, cwd TEXT, url TEXT,
     env TEXT, headers TEXT,
+    auth_type TEXT NOT NULL DEFAULT 'none',
+    auth_token TEXT,
+    auth_header TEXT NOT NULL DEFAULT 'X-API-Key',
+    connect_timeout REAL NOT NULL DEFAULT 10,
+    call_timeout REAL NOT NULL DEFAULT 15,
     created_at TEXT, updated_at TEXT
 );
 CREATE TABLE IF NOT EXISTS runs (
@@ -57,6 +62,17 @@ def connect() -> Generator[sqlite3.Connection, None, None]:
 def init() -> None:
     with _lock, connect() as c:
         c.executescript(SCHEMA)
+        columns = {row["name"] for row in c.execute("PRAGMA table_info(servers)")}
+        migrations = {
+            "auth_type": "TEXT NOT NULL DEFAULT 'none'",
+            "auth_token": "TEXT",
+            "auth_header": "TEXT NOT NULL DEFAULT 'X-API-Key'",
+            "connect_timeout": "REAL NOT NULL DEFAULT 10",
+            "call_timeout": "REAL NOT NULL DEFAULT 15",
+        }
+        for name, declaration in migrations.items():
+            if name not in columns:
+                c.execute(f"ALTER TABLE servers ADD COLUMN {name} {declaration}")
         # runs interrupted by a previous shutdown can never finish
         c.execute("UPDATE runs SET status='error', log=COALESCE(log,'') || '\nInterrupted: ToolMesh was restarted.' "
                   "WHERE status IN ('queued','running')")
@@ -66,6 +82,8 @@ def _server_row(r: sqlite3.Row) -> dict:
     return {"id": r["id"], "name": r["name"], "transport": r["transport"], "command": r["command"],
             "args": json.loads(r["args"] or "[]"), "cwd": r["cwd"], "url": r["url"],
             "env": json.loads(r["env"] or "{}"), "headers": json.loads(r["headers"] or "{}"),
+            "auth_type": r["auth_type"], "auth_token": r["auth_token"], "auth_header": r["auth_header"],
+            "connect_timeout": r["connect_timeout"], "call_timeout": r["call_timeout"],
             "created_at": r["created_at"], "updated_at": r["updated_at"]}
 
 
@@ -93,15 +111,19 @@ def get_server(sid: str) -> dict | None:
 def save_server(data: dict, sid: str | None = None) -> dict:
     ts = now()
     vals = (data["name"], data["transport"], data.get("command"), json.dumps(data.get("args") or []),
-            data.get("cwd"), data.get("url"), json.dumps(data.get("env") or {}), json.dumps(data.get("headers") or {}))
+            data.get("cwd"), data.get("url"), json.dumps(data.get("env") or {}), json.dumps(data.get("headers") or {}),
+            data.get("auth_type", "none"), data.get("auth_token"), data.get("auth_header", "X-API-Key"),
+            data.get("connect_timeout", 10), data.get("call_timeout", 15))
     with _lock, connect() as c:
         if sid:
-            c.execute("UPDATE servers SET name=?, transport=?, command=?, args=?, cwd=?, url=?, env=?, headers=?, updated_at=? WHERE id=?",
+            c.execute("UPDATE servers SET name=?, transport=?, command=?, args=?, cwd=?, url=?, env=?, headers=?, "
+                      "auth_type=?, auth_token=?, auth_header=?, connect_timeout=?, call_timeout=?, updated_at=? WHERE id=?",
                       (*vals, ts, sid))
         else:
             sid = uuid.uuid4().hex[:12]
-            c.execute("INSERT INTO servers (name, transport, command, args, cwd, url, env, headers, created_at, updated_at, id) "
-                      "VALUES (?,?,?,?,?,?,?,?,?,?,?)", (*vals, ts, ts, sid))
+            c.execute("INSERT INTO servers (name, transport, command, args, cwd, url, env, headers, auth_type, auth_token, "
+                      "auth_header, connect_timeout, call_timeout, created_at, updated_at, id) "
+                      "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", (*vals, ts, ts, sid))
     return get_server(sid)  # type: ignore[return-value]
 
 

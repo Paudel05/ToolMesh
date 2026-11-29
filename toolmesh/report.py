@@ -24,7 +24,7 @@ def _configuration_summary(server: dict, run: dict) -> dict:
     options = run.get("options") or {}
     transport = server.get("transport")
     endpoint_host = None
-    if transport == "http" and server.get("url"):
+    if transport in ("http", "sse") and server.get("url"):
         try:
             endpoint_host = urlsplit(server["url"]).hostname
         except ValueError:
@@ -97,7 +97,7 @@ def report_html(server: dict, run: dict, comparison: dict | None) -> str:
     )
     si = r.get("server_info") or {}
     configuration = _configuration_summary(server, run)
-    target = configuration["endpoint_host"] if server.get("transport") == "http" else configuration["command"]
+    target = configuration["endpoint_host"] if server.get("transport") in ("http", "sse") else configuration["command"]
 
     def check_rows(items):
         out = []

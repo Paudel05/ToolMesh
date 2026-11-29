@@ -6,7 +6,7 @@
 - [x] Dashboard navigation includes Dashboard, Servers, Add Server, Test Runs, Reports, Settings, and Help; sample servers are opt-in and labeled.
 - [x] Scores include skipped checks in the denominator, and disabled protocol-version checks are recorded as skipped.
 - [x] Profile responses and reports mask recognizable URL and command-line credentials while preserving masked values on unchanged edits.
-- [x] Stdio and Streamable HTTP transports are represented in the engine.
+- [x] Stdio, Streamable HTTP, and legacy SSE transports are represented in the engine.
 - [x] Consent, destructive-tool mode, same-origin local requests, and sensitive argument handling have focused regression tests.
 - [x] Unit/API, end-to-end stdio smoke, local authenticated Streamable HTTP, report export, and dependency/security checks have been run; see [verification status](verification.md).
 - [x] Windows launcher exists; macOS/Linux shell launcher and client setup examples are documented.

@@ -5,6 +5,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from starlette.testclient import TestClient
 
@@ -145,6 +146,102 @@ class ToolMeshAppTests(unittest.TestCase):
                 response = self.client.post("/api/servers", json=payload)
                 self.assertEqual(response.status_code, 400)
                 self.assertIn("error", response.json())
+
+    def test_sse_profile_auth_and_timeout_settings_are_saved_and_masked(self):
+        response = self.client.post(
+            "/api/servers",
+            json={
+                "name": "SSE server",
+                "transport": "sse",
+                "url": "https://example.test/sse",
+                "auth_type": "api_key",
+                "auth_token": "api-key-test-secret",
+                "auth_header": "X-Custom-Key",
+                "connect_timeout": 23,
+                "call_timeout": 47,
+            },
+        )
+
+        self.assertEqual(response.status_code, 201)
+        public = response.json()
+        stored = self.app_module.db.get_server(public["id"])
+        self.assertEqual(public["transport"], "sse")
+        self.assertEqual(public["auth_token"], "********")
+        self.assertEqual(stored["auth_type"], "api_key")
+        self.assertEqual(stored["auth_token"], "api-key-test-secret")
+        self.assertEqual(stored["auth_header"], "X-Custom-Key")
+        self.assertEqual(stored["connect_timeout"], 23)
+        self.assertEqual(stored["call_timeout"], 47)
+        self.assertNotIn("api-key-test-secret", str(public))
+
+    def test_profile_update_preserves_masked_auth_token(self):
+        saved = self.app_module.db.save_server({
+            "name": "Bearer server",
+            "transport": "http",
+            "url": "https://example.test/mcp",
+            "auth_type": "bearer",
+            "auth_token": "preserved-bearer-secret",
+        })
+
+        response = self.client.put(
+            f"/api/servers/{saved['id']}",
+            json={
+                "name": "Bearer server",
+                "transport": "http",
+                "url": "https://example.test/mcp",
+                "auth_type": "bearer",
+                "auth_token": "********",
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.app_module.db.get_server(saved["id"])["auth_token"], "preserved-bearer-secret")
+
+    def test_connection_test_reports_diagnostic_without_creating_a_server_or_run(self):
+        response = self.client.post(
+            "/api/test-connection",
+            json={
+                "name": "Missing command",
+                "transport": "stdio",
+                "command": "toolmesh-no-such-command",
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.json()["ok"])
+        self.assertEqual(response.json()["failures"][0]["diagnostic_category"], "command_not_found")
+        self.assertTrue(response.json()["failures"][0]["hint"])
+        self.assertEqual(self.app_module.db.list_servers(), [])
+        self.assertEqual(self.app_module.db.list_runs(), [])
+
+    def test_database_adds_transport_settings_to_legacy_schema(self):
+        with tempfile.TemporaryDirectory() as old_data_dir:
+            old_path = Path(old_data_dir) / "legacy.db"
+            connection = sqlite3.connect(old_path)
+            try:
+                connection.executescript("""
+                    CREATE TABLE servers (
+                        id TEXT PRIMARY KEY, name TEXT NOT NULL, transport TEXT NOT NULL,
+                        command TEXT, args TEXT, cwd TEXT, url TEXT, env TEXT, headers TEXT,
+                        created_at TEXT, updated_at TEXT
+                    );
+                    CREATE TABLE runs (
+                        id TEXT PRIMARY KEY, server_id TEXT NOT NULL, status TEXT NOT NULL,
+                        started_at TEXT, finished_at TEXT, options TEXT, summary TEXT, result TEXT, log TEXT
+                    );
+                """)
+            finally:
+                connection.close()
+            with patch.object(self.app_module.db, "DATA_DIR", Path(old_data_dir)), patch.object(
+                self.app_module.db, "DB_PATH", old_path
+            ):
+                self.app_module.db.init()
+                with self.app_module.db.connect() as connection:
+                    columns = {row["name"] for row in connection.execute("PRAGMA table_info(servers)")}
+
+            self.assertTrue({
+                "auth_type", "auth_token", "auth_header", "connect_timeout", "call_timeout",
+            }.issubset(columns))
 
     def test_server_update_rejects_malformed_environment_mappings(self):
         server = self.client.post(

@@ -110,6 +110,8 @@ def public_server(s: dict) -> dict:
     out["headers"] = mask_mapping(s.get("headers"), force=True)
     out["args"] = mask_command_args(s.get("args"))
     out["url"] = mask_url(s.get("url"))
+    if out.get("auth_token"):
+        out["auth_token"] = MASK
     out["sample"] = is_bundled_demo_server(s)
     return out
 
@@ -193,14 +195,14 @@ def validate_server_payload(p: dict) -> tuple[dict | None, str | None]:
     transport = p.get("transport")
     if not name:
         return None, "Name is required"
-    if transport not in ("stdio", "http"):
-        return None, "Transport must be 'stdio' or 'http'"
+    if transport not in ("stdio", "http", "sse"):
+        return None, "Transport must be 'stdio', 'http', or 'sse'"
     args = p.get("args")
     if args is None:
         args = []
     elif not isinstance(args, list) or not all(isinstance(a, str) for a in args):
         return None, "args must be a list of strings"
-    for key in ("command", "cwd", "url"):
+    for key in ("command", "cwd", "url", "auth_token", "auth_header"):
         if p.get(key) is not None and not isinstance(p[key], str):
             return None, f"{key} must be a string"
     for key in ("env", "headers"):
@@ -215,6 +217,23 @@ def validate_server_payload(p: dict) -> tuple[dict | None, str | None]:
     if any("\r" in key or "\n" in key or "\r" in value or "\n" in value
            for key, value in (p.get("headers") or {}).items()):
         return None, "HTTP header names and values cannot contain line breaks"
+    auth_type = p.get("auth_type", "none")
+    if auth_type not in ("none", "bearer", "api_key"):
+        return None, "auth_type must be 'none', 'bearer', or 'api_key'"
+    auth_token = p.get("auth_token") or None
+    auth_header = (p.get("auth_header") or "X-API-Key").strip()
+    if auth_type != "none" and not auth_token:
+        return None, "An authentication token is required for the selected authentication type"
+    if auth_type == "api_key" and (not auth_header or any(ch in auth_header for ch in "\r\n:")):
+        return None, "API key header must be a valid HTTP header name"
+    if auth_token and any(ch in auth_token for ch in "\r\n"):
+        return None, "Authentication token cannot contain line breaks"
+    connect_timeout, msg = bounded_number(p.get("connect_timeout"), "connect_timeout", 10, 1, 300)
+    if msg:
+        return None, msg
+    call_timeout, msg = bounded_number(p.get("call_timeout"), "call_timeout", 15, 1, 300)
+    if msg:
+        return None, msg
     data = {
         "name": name[:120], "transport": transport,
         "command": (p.get("command") or "").strip() or None,
@@ -223,11 +242,16 @@ def validate_server_payload(p: dict) -> tuple[dict | None, str | None]:
         "url": (p.get("url") or "").strip() or None,
         "env": {k.strip(): v for k, v in (p.get("env") or {}).items() if k.strip()},
         "headers": {k.strip(): v for k, v in (p.get("headers") or {}).items() if k.strip()},
+        "auth_type": auth_type,
+        "auth_token": auth_token if auth_type != "none" else None,
+        "auth_header": auth_header,
+        "connect_timeout": connect_timeout,
+        "call_timeout": call_timeout,
     }
     if transport == "stdio" and not data["command"]:
         return None, "Command is required for stdio servers"
-    if transport == "http" and not data["url"]:
-        return None, "URL is required for HTTP servers"
+    if transport in ("http", "sse") and not data["url"]:
+        return None, "URL is required for HTTP transports"
     return data, None
 
 
@@ -313,6 +337,60 @@ async def servers_create(request: Request):
     return JSONResponse(public_server(db.save_server(data)), status_code=201)
 
 
+async def test_connection(request: Request):
+    """Run a bounded, discovery-only session test without persisting the server profile."""
+    payload, msg = await request_json_object(request)
+    if msg:
+        return err(msg)
+    server_id = payload.pop("server_id", None)
+    stored = db.get_server(server_id) if isinstance(server_id, str) else None
+    if server_id is not None and stored is None:
+        return err("Server not found", 404)
+    data, msg = validate_server_payload(payload)
+    if msg:
+        return err(msg)
+    if stored:
+        data["env"] = merge_secrets(data["env"], stored["env"])
+        data["headers"] = merge_secrets(data["headers"], stored["headers"])
+        data["args"] = merge_masked_args(data["args"], stored["args"])
+        if data["url"] == mask_url(stored.get("url")):
+            data["url"] = stored["url"]
+        if payload.get("auth_token") == MASK:
+            data["auth_token"] = stored.get("auth_token")
+    result = await asyncio.to_thread(
+        lambda: asyncio.run(run_suite(
+            data,
+            {
+                "execute_mode": "none",
+                "version_matrix": False,
+                "connect_timeout": data["connect_timeout"],
+                "init_timeout": data["connect_timeout"],
+                "call_timeout": data["call_timeout"],
+            },
+        ))
+    )
+    essential = {"CONN-001", "INIT-001"}
+    successful = {
+        check["id"] for check in result["checks"]
+        if check["status"] == "pass" and check["id"] in essential
+    }
+    return JSONResponse({
+        "ok": successful == essential,
+        "protocol_version": result.get("protocol_version"),
+        "server_info": result.get("server_info"),
+        "failures": [
+            {
+                "name": check["name"],
+                "diagnostic_category": check.get("diagnostic_category"),
+                "message": check["message"],
+                "stderr_excerpt": check.get("stderr_excerpt"),
+                "hint": check.get("hint"),
+            }
+            for check in result["checks"] if check["status"] == "fail"
+        ],
+    })
+
+
 async def servers_demo(request: Request):
     if not DEMO_SERVER.exists():
         return err("Demo server file not found", 404)
@@ -346,6 +424,10 @@ async def server_detail(request: Request):
         return err("headers must be an object")
     payload["env"] = merge_secrets(payload.get("env") or {}, s["env"])
     payload["headers"] = merge_secrets(payload.get("headers") or {}, s["headers"])
+    if payload.get("auth_token") == MASK:
+        payload["auth_token"] = s.get("auth_token")
+    if payload.get("auth_token") == MASK:
+        payload["auth_token"] = s.get("auth_token")
     if payload.get("args") is not None:
         if not isinstance(payload["args"], list) or not all(isinstance(a, str) for a in payload["args"]):
             return err("args must be a list of strings")
@@ -403,10 +485,19 @@ async def runs_for_server(request: Request):
                 "and unsafe_probe_consent=true. Probes can trigger side effects; use an isolated test server.",
                 400,
             )
-    init_timeout, msg = bounded_number(body.get("init_timeout"), "init_timeout", 20, 2, 120)
+    connect_timeout, msg = bounded_number(
+        body.get("connect_timeout"), "connect_timeout", s.get("connect_timeout", 10), 1, 300
+    )
     if msg:
         return err(msg)
-    call_timeout, msg = bounded_number(body.get("call_timeout"), "call_timeout", 15, 1, 300)
+    init_timeout, msg = bounded_number(
+        body.get("init_timeout"), "init_timeout", connect_timeout, 1, 300
+    )
+    if msg:
+        return err(msg)
+    call_timeout, msg = bounded_number(
+        body.get("call_timeout"), "call_timeout", s.get("call_timeout", 15), 1, 300
+    )
     if msg:
         return err(msg)
     slow_threshold_ms, msg = bounded_number(
@@ -421,6 +512,7 @@ async def runs_for_server(request: Request):
         "version_matrix": version_matrix,
         "init_timeout": init_timeout,
         "call_timeout": call_timeout,
+        "connect_timeout": connect_timeout,
         "slow_threshold_ms": slow_threshold_ms,
     }
     with _active_lock:
@@ -494,6 +586,7 @@ def create_app() -> Starlette:
         Route("/api/meta", meta),
         Route("/api/servers", servers_list, methods=["GET"]),
         Route("/api/servers", servers_create, methods=["POST"]),
+        Route("/api/test-connection", test_connection, methods=["POST"]),
         Route("/api/runs", runs_list, methods=["GET"]),
         Route("/api/servers/demo", servers_demo, methods=["POST"]),
         Route("/api/servers/{sid}", server_detail, methods=["GET", "PUT", "DELETE"]),

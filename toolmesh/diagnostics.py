@@ -24,6 +24,9 @@ def is_secret_key(key: str) -> bool:
 def collect_secrets(cfg: dict, extra: Any = None) -> list[str]:
     """All env/header values that should never appear in output (secret-looking keys, any auth header)."""
     vals: list[str] = []
+    auth_token = cfg.get("auth_token")
+    if auth_token:
+        vals.append(str(auth_token))
     for k, v in (cfg.get("env") or {}).items():
         if v and (is_secret_key(k) or len(str(v)) >= 16):
             vals.append(str(v))

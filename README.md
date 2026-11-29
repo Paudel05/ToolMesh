@@ -69,7 +69,10 @@ On macOS or Linux, see [docs/installation.md](docs/installation.md) for the equi
 | Python script | `C:\path\to\python.exe` (the interpreter that has the server's deps) | `C:\path\server.py` |
 | Python via uv | `uvx` | `mcp-server-fetch` |
 | Node package | `npx` | `-y` and `@modelcontextprotocol/server-everything` (one per line) |
-| Streamable HTTP | choose *Streamable HTTP* | URL such as `http://127.0.0.1:8000/mcp`. Add `Authorization: Bearer …` under headers if needed |
+| Streamable HTTP | choose *Streamable HTTP* | URL such as `http://127.0.0.1:8000/mcp` |
+| Legacy SSE | choose *Legacy SSE* | URL such as `http://127.0.0.1:8000/sse` |
+
+The add/edit form includes custom headers, Bearer token and API key header authentication, connection timeout, and per-call timeout settings. Use **Test connection** to verify transport and MCP initialization before saving; it does not call tools. HTTP and SSE credentials are sent as configured headers.
 
 The server process starts with **only** the environment variables you configure, plus a minimal system set (PATH, SYSTEMROOT, TEMP…). This limits inherited environment values; it is **not** process sandboxing. A "missing environment variable" finding usually means you need to add the variable to the server config.
 
@@ -101,7 +104,7 @@ Failed checks show a specific diagnosis (such as command not found, timeout, han
 
 ### What the results mean (and don't)
 
-Results describe conformance to the MCP specification as exercised by ToolMesh's reference client (official MCP Python SDK 2.3.0). ToolMesh has **not** run Claude Desktop, Cursor, VS Code or any other third-party client, and its reports say so. This version does not cover the legacy HTTP+SSE transport, interactive OAuth flows, sampling/elicitation round-trips, or the stateless 2026-07-28 revision.
+Results describe conformance to the MCP specification as exercised by ToolMesh's reference client (official MCP Python SDK 2.3.0). ToolMesh has **not** run Claude Desktop, Cursor, VS Code or any other third-party client, and its reports say so. Interactive OAuth flows, sampling/elicitation round-trips, and the stateless 2026-07-28 revision are not covered.
 
 ## Project layout
 

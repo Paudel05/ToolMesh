@@ -11,7 +11,7 @@ import sys
 import tempfile
 import time
 import traceback
-from contextlib import asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager
 from datetime import datetime, timezone
 from importlib.metadata import PackageNotFoundError, version as pkg_version
 from typing import Any, Callable
@@ -23,6 +23,7 @@ from jsonschema import Draft202012Validator
 
 import mcp.types as types
 from mcp import ClientSession, StdioServerParameters, stdio_client
+from mcp.client.sse import sse_client
 from mcp.client.streamable_http import streamable_http_client
 from mcp.shared._httpx_utils import create_mcp_http_client
 from mcp_types.version import HANDSHAKE_PROTOCOL_VERSIONS, KNOWN_PROTOCOL_VERSIONS
@@ -56,6 +57,7 @@ DEFAULT_OPTIONS = {
     "version_matrix": True,
     "init_timeout": 20.0,
     "call_timeout": 15.0,
+    "connect_timeout": 10.0,
     "slow_threshold_ms": 5000,
 }
 
@@ -194,30 +196,61 @@ def stdout_error_text(exc: Exception) -> str:
     return exc_text(exc)
 
 
+def http_headers(cfg: dict) -> dict[str, str]:
+    """Combine custom headers with the configured bearer or API-key credential."""
+    headers = dict(cfg.get("headers") or {})
+    token = cfg.get("auth_token")
+    auth_type = cfg.get("auth_type", "none")
+    if token and auth_type == "bearer":
+        headers["Authorization"] = f"Bearer {token}"
+    elif token and auth_type == "api_key":
+        headers[cfg.get("auth_header") or "X-API-Key"] = token
+    return headers
+
+
 @asynccontextmanager
-async def open_session(cfg: dict, stderr: StderrSink, stream_errors: list[str], timeout: float):
+async def open_session(
+    cfg: dict,
+    stderr: StderrSink,
+    stream_errors: list[str],
+    timeout: float,
+    connect_timeout: float | None = None,
+):
+    """Open an MCP session using the configured stdio or HTTP transport."""
     async def on_message(msg):
         if isinstance(msg, Exception):
             stream_errors.append(stdout_error_text(msg))
 
-    if cfg["transport"] == "stdio":
-        params = StdioServerParameters(
-            command=cfg["command"], args=cfg.get("args") or [], env=cfg.get("env") or None,
-            cwd=cfg.get("cwd") or None, encoding_error_handler="replace",
+    connect_timeout = connect_timeout or timeout
+    async with AsyncExitStack() as stack:
+        if cfg["transport"] == "stdio":
+            params = StdioServerParameters(
+                command=cfg["command"], args=cfg.get("args") or [], env=cfg.get("env") or None,
+                cwd=cfg.get("cwd") or None, encoding_error_handler="replace",
+            )
+            read, write = await stack.enter_async_context(stdio_client(params, errlog=stderr.f))
+        else:
+            import httpx2
+            headers = http_headers(cfg)
+            client_timeout = httpx2.Timeout(timeout, connect=connect_timeout, read=max(timeout, 60))
+            if cfg["transport"] == "sse":
+                read, write = await stack.enter_async_context(
+                    sse_client(cfg["url"], headers=headers, timeout=connect_timeout,
+                               sse_read_timeout=max(timeout, 60))
+                )
+            else:
+                client = await stack.enter_async_context(
+                    create_mcp_http_client(headers=headers, timeout=client_timeout)
+                )
+                read, write = await stack.enter_async_context(
+                    streamable_http_client(cfg["url"], http_client=client)
+                )
+        session = ClientSession(
+            read, write, read_timeout_seconds=timeout, message_handler=on_message,
+            client_info=types.Implementation(name="toolmesh", version=__version__),
         )
-        async with stdio_client(params, errlog=stderr.f) as (read, write):
-            async with ClientSession(read, write, read_timeout_seconds=timeout, message_handler=on_message,
-                                     client_info=types.Implementation(name="toolmesh", version=__version__)) as s:
-                yield s
-    else:
-        headers = dict(cfg.get("headers") or {})
-        import httpx2
-        client = create_mcp_http_client(headers=headers, timeout=httpx2.Timeout(timeout, read=max(timeout, 60)))
-        async with client:
-            async with streamable_http_client(cfg["url"], http_client=client) as (read, write):
-                async with ClientSession(read, write, read_timeout_seconds=timeout, message_handler=on_message,
-                                         client_info=types.Implementation(name="toolmesh", version=__version__)) as s:
-                    yield s
+        await stack.enter_async_context(session)
+        yield session
 
 
 # --------------------------------------------------------------------------- preflight
@@ -226,9 +259,9 @@ def preflight(cfg: dict, rec: Recorder) -> bool:
     """Static configuration checks. Returns False if testing cannot proceed."""
     ok = True
     t = cfg.get("transport")
-    if t not in ("stdio", "http"):
+    if t not in ("stdio", "http", "sse"):
         rec.add("CFG-001", "Configuration", "Transport type", "fail", f"Unknown transport '{t}'",
-                failure_class="CONFIG", hint="Use 'stdio' or 'http' (Streamable HTTP).")
+                failure_class="CONFIG", hint="Use 'stdio', 'http' (Streamable HTTP), or 'sse' (legacy SSE).")
         return False
 
     if t == "stdio":
@@ -290,7 +323,7 @@ async def http_probe(cfg: dict, rec: Recorder, timeout: float) -> bool:
             "params": {"protocolVersion": HANDSHAKE_PROTOCOL_VERSIONS[-1], "capabilities": {},
                        "clientInfo": {"name": "toolmesh-probe", "version": __version__}}}
     headers = {"Accept": "application/json, text/event-stream", "Content-Type": "application/json",
-               **(cfg.get("headers") or {})}
+           **http_headers(cfg)}
     t0 = time.perf_counter()
     try:
         async with httpx2.AsyncClient(timeout=timeout) as c:
@@ -440,7 +473,7 @@ async def run_suite(cfg: dict, options: dict | None = None, progress: Callable[[
     if not preflight(cfg, rec):
         fatal = True
     elif cfg["transport"] == "http":
-        if not await http_probe(cfg, rec, opts["init_timeout"]):
+        if not await http_probe(cfg, rec, opts.get("connect_timeout", opts["init_timeout"])):
             fatal = True
 
     if not fatal:
@@ -495,7 +528,9 @@ async def _main_session(cfg, opts, rec: Recorder, result: dict, stderr: StderrSi
     t0 = time.perf_counter()
     state = {"connected": False, "init_failed": False}
     try:
-        async with open_session(cfg, stderr, stream_errors, opts["call_timeout"]) as session:
+        async with open_session(
+            cfg, stderr, stream_errors, opts["call_timeout"], opts.get("connect_timeout")
+        ) as session:
             state["connected"] = True
             rec.add("CONN-001", "Connection", "Transport established", "pass",
                     "Process spawned" if cfg["transport"] == "stdio" else "HTTP stream opened",
@@ -1078,7 +1113,9 @@ async def _version_matrix(cfg, opts, rec: Recorder, result, stream_errors):
         row = {"offered": v}
         try:
             with anyio.fail_after(opts["init_timeout"]):
-                async with open_session(cfg, sink, [], opts["call_timeout"]) as s:
+                async with open_session(
+                    cfg, sink, [], opts["call_timeout"], opts.get("connect_timeout")
+                ) as s:
                     r = await s.send_request(
                         types.InitializeRequest(params=types.InitializeRequestParams(
                             protocol_version=v, capabilities=types.ClientCapabilities(),

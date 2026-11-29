@@ -73,6 +73,8 @@ The self-check launches the bundled stdio demo and deliberately exercises missin
 Use **Add server** and provide either:
 
 - **Local process (stdio):** an executable command, one argument per line, optional working directory, and explicit environment variables.
-- **Streamable HTTP:** an endpoint URL and optional headers. Use HTTPS for remote endpoints; plain HTTP is only appropriate for trusted local test servers.
+- **Streamable HTTP or legacy SSE:** an endpoint URL, optional custom headers, Bearer/API-key authentication, connection timeout, and per-call timeout. Use HTTPS for remote endpoints; plain HTTP is only appropriate for trusted local test servers.
+
+The **Test connection** button performs a discovery-only connection and MCP initialize handshake before saving; it never calls server tools.
 
 ToolMesh runs the configured process with a small inherited system environment and only the extra variables saved with that profile. It does not sandbox the process.

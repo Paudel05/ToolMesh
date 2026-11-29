@@ -24,6 +24,7 @@ const MODES = [
   ["non_destructive", "Non-destructive tools", "Call every tool except those marked destructiveHint=true."],
   ["all", "All tools", "Call every tool, including destructive ones. Use only on test servers."],
 ];
+const TRANSPORTS = { stdio: "stdio", http: "Streamable HTTP", sse: "Legacy SSE" };
 const state = { servers: [], runs: [], meta: null, poll: null, editing: null };
 
 async function api(path, opts = {}) {
@@ -37,7 +38,7 @@ function toast(msg) {
   document.body.appendChild(t); setTimeout(() => t.remove(), 3200);
 }
 const fmtDate = (iso) => iso ? new Date(iso).toLocaleString() : "";
-const targetOf = (s) => s.transport === "http" ? s.url : [s.command, ...(s.args || [])].join(" ");
+const targetOf = (s) => s.transport !== "stdio" ? s.url : [s.command, ...(s.args || [])].join(" ");
 const latestTestLabel = (run) => !run ? "Not tested"
   : run.status === "queued" || run.status === "running" ? "Test in progress"
   : run.status === "error" ? "Latest test ended with an internal error"
@@ -60,7 +61,7 @@ function renderSidebar() {
     const lr = s.last_run; const v = lr ? (lr.status === "done" ? lr.summary?.verdict : lr.status === "error" ? "failed" : "running") : "";
     return `<a class="srv ${s.id === cur ? "active" : ""}" href="#/server/${s.id}">
       <span class="dot ${esc(v)}" title="${esc(VERDICT[v] || v || "Not tested yet")}"></span>
-      <span><div class="nm">${esc(s.name)}${s.sample ? " · Sample" : ""}</div><div class="sub">${s.transport === "http" ? "Streamable HTTP" : "stdio"} · ${s.run_count} run${s.run_count === 1 ? "" : "s"}</div></span>
+      <span><div class="nm">${esc(s.name)}${s.sample ? " · Sample" : ""}</div><div class="sub">${esc(TRANSPORTS[s.transport] || s.transport)} · ${s.run_count} run${s.run_count === 1 ? "" : "s"}</div></span>
       <span class="sc">${lr?.summary ? lr.summary.score : ""}</span></a>`;
   }).join("") || `<p class="note">No servers yet.</p>`;
   if (state.meta) $("#side-foot").innerHTML = `ToolMesh ${esc(state.meta.version)} · MCP SDK ${esc(state.meta.mcp_sdk)}<br>Data: <span class="mono" style="font-size:11px;word-break:break-all">${esc(state.meta.data_dir)}</span>`;
@@ -100,13 +101,13 @@ function viewHome() {
     </div>
     <section class="panel flush"><div class="ph"><h2>Your servers</h2><a class="spacer" href="#/servers">Manage servers</a></div>
       ${state.servers.slice(0, 5).map((s) => `<a class="dashboard-server" href="#/server/${s.id}">
-        <span><b>${esc(s.name)}</b>${s.sample ? ' <span class="tag">Sample</span>' : ""}<small>${s.transport === "http" ? "Streamable HTTP" : "stdio"} · ${s.run_count} runs</small></span>
+        <span><b>${esc(s.name)}</b>${s.sample ? ' <span class="tag">Sample</span>' : ""}<small>${esc(TRANSPORTS[s.transport] || s.transport)} · ${s.run_count} runs</small></span>
         <span>${s.last_run?.summary ? `${s.last_run.summary.score}/100 · ${esc(VERDICT[s.last_run.summary.verdict] || s.last_run.summary.verdict)}` : "Not tested yet"}</span>
       </a>`).join("")}</section>
     <section class="panel flush"><div class="ph"><h2>Recent test runs</h2><a class="spacer" href="#/runs">View all</a></div>
       ${recentRuns(latest)}</section>` :
       `<section class="panel empty-state"><h2>Connect a server to get started</h2>
-        <p>Add a local stdio process or a remote Streamable HTTP endpoint. ToolMesh will verify the connection and report what it actually tested.</p>
+        <p>Add a local stdio process, Streamable HTTP endpoint, or legacy SSE endpoint. Test the connection before saving your profile.</p>
         <div class="row"><button class="btn primary" id="e-add-empty">Add your first server</button>
         ${state.meta?.demo_server ? `<button class="btn" id="e-demo">Add optional sample server</button>` : ""}</div>
         <p class="note">Sample servers are opt-in and clearly marked. Your server profiles and test history stay on this computer.</p></section>`}`;
@@ -149,7 +150,7 @@ function viewServers() {
         $("#server-grid").innerHTML = filtered.map((s) => `<a class="server-card" href="#/server/${s.id}">
           <span class="dot ${esc(s.last_run?.summary?.verdict || (s.last_run?.status === "running" ? "running" : ""))}"></span>
           <span><b>${esc(s.name)}</b>${s.sample ? ' <span class="tag">Sample</span>' : ""}
-            <small>${s.transport === "http" ? "Streamable HTTP" : "stdio"} · ${s.run_count} runs</small></span>
+            <small>${esc(TRANSPORTS[s.transport] || s.transport)} · ${s.run_count} runs</small></span>
           <span class="server-result">${s.last_run?.summary ? `${s.last_run.summary.score}/100` : s.last_run?.status || "Not tested"}</span>
         </a>`).join("") || `<p class="empty-inline">No matching servers.</p>`;
       };
@@ -206,7 +207,7 @@ function viewSettings() {
         <dt>Local data directory</dt><dd class="mono">${esc(meta.data_dir || "Unavailable")}</dd>
         <dt>Dashboard binding</dt><dd>Loopback only (127.0.0.1)</dd>
       </dl></section>
-      <section class="panel"><h2>Supported connection transports</h2><p>Local stdio processes and remote MCP Streamable HTTP. Legacy HTTP+SSE and interactive OAuth are not supported.</p>
+      <section class="panel"><h2>Supported connection transports</h2><p>Local stdio processes, Streamable HTTP, and legacy HTTP+SSE are supported. OAuth flows must be completed externally; supply a bearer token or API key.</p>
         <p class="note">Credentials are stored in the local SQLite database. They are masked in ordinary API responses and reports, but are not encrypted at rest. Do not expose this application or its data directory to other users.</p></section>`;
 }
 
@@ -214,16 +215,16 @@ function viewHelp() {
     state.currentServer = null;
     $("#main").innerHTML = `<div class="head"><div><h1>Documentation / Help</h1><p class="note">Practical setup and safety guidance for local MCP testing.</p></div></div>
       <section class="panel"><h2>Connect a server</h2><ol>
-        <li>Select <b>Add server</b> and choose local stdio or Streamable HTTP.</li>
+        <li>Select <b>Add server</b> and choose stdio, Streamable HTTP, or legacy SSE.</li>
         <li>For stdio, provide the executable, one argument per line, optional working directory, and only the environment variables the server needs.</li>
-        <li>For HTTP, provide the MCP endpoint URL and any required headers. Prefer HTTPS for remote hosts.</li>
+        <li>For HTTP or legacy SSE, provide the MCP endpoint URL, optional authentication, and any required headers. Prefer HTTPS for remote hosts.</li>
         <li>Save the profile, open it from the server list, and start with <b>Discovery only</b> if you do not want any tools called.</li>
       </ol><a class="btn primary" href="#/servers">View servers</a></section>
       <section class="panel"><h2>Execution safety</h2><p>Tool execution is opt-in. Read-only mode calls only tools annotated as read-only; destructive annotations are skipped unless you explicitly select All tools and consent. Annotations are supplied by the server and are not a security guarantee.</p>
         <p><b>ToolMesh does not sandbox server processes.</b> A stdio server runs with your user permissions. Only connect trusted servers or use a separate VM for untrusted code.</p>
-        <p>Streamable HTTP profiles can contact any address reachable from this computer; ToolMesh does not enforce an outbound network allowlist. Verify the endpoint before connecting.</p></section>
+        <p>HTTP and SSE profiles can contact any address reachable from this computer; ToolMesh does not enforce an outbound network allowlist. Verify the endpoint before connecting.</p></section>
       <section class="panel"><h2>Coverage and limitations</h2><p>ToolMesh tests using its reference client and supported MCP Python SDK. It does not certify third-party clients such as Claude Desktop, Cursor, or VS Code.</p>
-        <p>Supported transports: stdio and Streamable HTTP. Legacy HTTP+SSE, interactive OAuth flows, stateless 2026-07-28 behavior, sampling, and elicitation round-trips are not covered.</p>
+        <p>Supported transports: stdio, Streamable HTTP, and legacy SSE. Interactive OAuth flows, stateless 2026-07-28 behavior, sampling, and elicitation round-trips are not covered.</p>
         <p>Missing, malformed, and unexpected-argument probes and repeated execution are off by default. They require All tools mode, an exact tool-name allowlist, the normal execution consent, and a separate acknowledgement because they can trigger side effects. Run them only against isolated test servers.</p>
         <p>Skipped checks do not earn score points. A successful report describes only the checks actually executed against the configured server.</p></section>`;
 }
@@ -240,7 +241,7 @@ async function viewServer(id, tab) {
   $("#main").innerHTML = `
     <div class="head">
       <div style="min-width:0;flex:1">
-        <h1>${esc(s.name)} <span class="tag">${s.transport === "http" ? "Streamable HTTP" : "stdio"}</span>${s.sample ? ' <span class="tag">Optional sample</span>' : ""}</h1>
+        <h1>${esc(s.name)} <span class="tag">${esc(TRANSPORTS[s.transport] || s.transport)}</span>${s.sample ? ' <span class="tag">Optional sample</span>' : ""}</h1>
         <div class="target mono">${esc(targetOf(s))}</div>
         <div class="note">${esc(latestTestLabel(latest))}</div>
       </div>
@@ -298,8 +299,8 @@ function runPanel(s) {
           <p class="note">These probes require All tools mode and a separate acknowledgement. Tool annotations do not guarantee safety.</p>
         </div>
         <div class="row">
-          <label class="field" style="flex:1">Call timeout (s)<input type="number" id="call-timeout" min="1" max="300" value="${saved.call_timeout || 15}"></label>
-          <label class="field" style="flex:1">Startup timeout (s)<input type="number" id="init-timeout" min="2" max="120" value="${saved.init_timeout || 20}"></label>
+          <label class="field" style="flex:1">Call timeout (s)<input type="number" id="call-timeout" min="1" max="300" value="${saved.call_timeout || s.call_timeout || 15}"></label>
+          <label class="field" style="flex:1">Handshake timeout (s)<input type="number" id="init-timeout" min="1" max="300" value="${saved.init_timeout || s.connect_timeout || 10}"></label>
         </div>
         <label class="check-line"><input type="checkbox" id="vm" ${saved.version_matrix === false ? "" : "checked"}> Test every protocol revision (opens one extra connection per revision)</label>
       </div>
@@ -355,11 +356,14 @@ function wireRunPanel(s) {
       negative_tests: negativeTests, repeat_tests: repeatTests,
       unsafe_probe_consent: $("#unsafe-probe-consent").checked,
       version_matrix: $("#vm").checked,
-      call_timeout: +$("#call-timeout").value || 15, init_timeout: +$("#init-timeout").value || 20 };
+      call_timeout: +$("#call-timeout").value || s.call_timeout || 15,
+      connect_timeout: s.connect_timeout || 10,
+      init_timeout: +$("#init-timeout").value || s.connect_timeout || 10 };
     localStorageSet(`tm.opts.${s.id}`, JSON.stringify({
       execute_mode: mode, tool_selection: selectedTools, negative_tests: negativeTests,
       repeat_tests: repeatTests, unsafe_probe_consent: body.unsafe_probe_consent,
-      version_matrix: body.version_matrix, call_timeout: body.call_timeout, init_timeout: body.init_timeout,
+      version_matrix: body.version_matrix, call_timeout: body.call_timeout,
+      connect_timeout: body.connect_timeout, init_timeout: body.init_timeout,
     }));
     $("#b-run").disabled = true; $("#run-msg").textContent = "Starting…";
     try {
@@ -553,6 +557,7 @@ function comparisonPanel(c, title) {
 function openServerDialog(s = null) {
   state.editing = s;
   const f = $("#server-form"); f.reset(); $("#form-error").textContent = "";
+  $("#test-connection-result").textContent = "";
   $("#dlg-title").textContent = s ? "Edit server" : "Add MCP server";
   $("#dlg-save").textContent = s ? "Save changes" : "Save server";
   if (s) {
@@ -560,6 +565,11 @@ function openServerDialog(s = null) {
     f.args.value = (s.args || []).join("\n"); f.cwd.value = s.cwd || ""; f.url.value = s.url || "";
     f.env.value = Object.entries(s.env || {}).map(([k, v]) => `${k}=${v}`).join("\n");
     f.headers.value = Object.entries(s.headers || {}).map(([k, v]) => `${k}: ${v}`).join("\n");
+    f.auth_type.value = s.auth_type || "none";
+    f.auth_token.value = s.auth_token || "";
+    f.auth_header.value = s.auth_header || "X-API-Key";
+    f.connect_timeout.value = s.connect_timeout || 10;
+    f.call_timeout.value = s.call_timeout || 15;
   } else if (state.meta?.python) {
     f.command.placeholder = `python  (this machine: ${state.meta.python})`;
   }
@@ -567,7 +577,7 @@ function openServerDialog(s = null) {
 }
 function syncTransport() {
   const t = $("#server-form").transport.value;
-  document.querySelectorAll("[data-for]").forEach((el) => (el.hidden = el.dataset.for !== t));
+  document.querySelectorAll("[data-for]").forEach((el) => (el.hidden = !el.dataset.for.split(/\s+/).includes(t)));
 }
 function parseLines(txt, sep) {
   const out = {};
@@ -581,13 +591,22 @@ function parseLines(txt, sep) {
   }
   return out;
 }
+function serverFormPayload() {
+  const f = $("#server-form");
+  return {
+    ...(state.editing ? { server_id: state.editing.id } : {}),
+    name: f.name.value, transport: f.transport.value, command: f.command.value,
+    args: f.args.value.split(/\r?\n/).map((x) => x.trim()).filter(Boolean), cwd: f.cwd.value, url: f.url.value,
+    env: parseLines(f.env.value, "="), headers: parseLines(f.headers.value, ":"),
+    auth_type: f.auth_type.value, auth_token: f.auth_token.value, auth_header: f.auth_header.value,
+    connect_timeout: +f.connect_timeout.value, call_timeout: +f.call_timeout.value,
+  };
+}
 async function saveServer(ev) {
   ev.preventDefault();
-  const f = $("#server-form");
   try {
-    const body = { name: f.name.value, transport: f.transport.value, command: f.command.value,
-      args: f.args.value.split(/\r?\n/).map((x) => x.trim()).filter(Boolean), cwd: f.cwd.value, url: f.url.value,
-      env: parseLines(f.env.value, "="), headers: parseLines(f.headers.value, ":") };
+    const body = serverFormPayload();
+    delete body.server_id;
     const s = state.editing
       ? await api(`/api/servers/${state.editing.id}`, { method: "PUT", body: JSON.stringify(body) })
       : await api("/api/servers", { method: "POST", body: JSON.stringify(body) });
@@ -596,12 +615,34 @@ async function saveServer(ev) {
     if (location.hash === `#/server/${s.id}`) route(); else location.hash = `#/server/${s.id}`;
   } catch (e) { $("#form-error").textContent = e.message; }
 }
+async function testServerConnection() {
+  const button = $("#dlg-test-connection");
+  const result = $("#test-connection-result");
+  button.disabled = true;
+  result.textContent = "Connecting without calling tools…";
+  try {
+    const response = await api("/api/test-connection", {
+      method: "POST",
+      body: JSON.stringify(serverFormPayload()),
+    });
+    result.textContent = response.ok
+      ? `Connection and MCP handshake succeeded${response.server_info?.name ? `: ${response.server_info.name}` : ""}.`
+      : (response.failures || []).map((failure) =>
+        `${FAILURE_CATEGORY[failure.diagnostic_category] || "Connection failed"}: ${failure.message}${failure.hint ? ` How to fix: ${failure.hint}` : ""}${failure.stderr_excerpt ? ` Stderr: ${failure.stderr_excerpt}` : ""}`
+      ).join(" · ") || "Connection or MCP handshake failed; review the saved test result.";
+  } catch (e) {
+    result.textContent = e.message;
+  } finally {
+    button.disabled = false;
+  }
+}
 
 /* ------------------------------------------------------------------ boot */
 document.addEventListener("DOMContentLoaded", async () => {
   $("#btn-add").onclick = () => openServerDialog();
   $("#nav-add").onclick = () => openServerDialog();
   $("#dlg-cancel").onclick = () => $("#server-dialog").close();
+  $("#dlg-test-connection").onclick = testServerConnection;
   $("#server-form").addEventListener("submit", saveServer);
   document.querySelectorAll("input[name=transport]").forEach((r) => (r.onchange = syncTransport));
   try { state.meta = await api("/api/meta"); } catch { /* ignore */ }

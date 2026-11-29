@@ -8,6 +8,7 @@ Run modes:
   python examples/demo_server.py                 # stdio (default)
   python examples/demo_server.py --broken        # stdio, prints junk to stdout (protocol violation)
   python examples/demo_server.py --http          # Streamable HTTP on http://127.0.0.1:8765/mcp
+  python examples/demo_server.py --sse           # Legacy SSE on http://127.0.0.1:8765/sse
   python examples/demo_server.py --http --token secret123   # HTTP requiring "Authorization: Bearer secret123"
 
 Environment:
@@ -139,7 +140,9 @@ def summarize(topic: str = "MCP") -> str:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--http", action="store_true")
+    transports = ap.add_mutually_exclusive_group()
+    transports.add_argument("--http", action="store_true")
+    transports.add_argument("--sse", action="store_true")
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--token", default=None)
     ap.add_argument("--broken", action="store_true")
@@ -149,14 +152,19 @@ def main() -> None:
         # Protocol violation: non-JSON-RPC text on stdout corrupts the stdio stream.
         print("Starting demo server v1.0 ... debug logging enabled", flush=True)
 
-    if not args.http:
+    if not args.http and not args.sse:
         server.run("stdio")
         return
 
     import uvicorn
     from starlette.responses import JSONResponse
 
-    app = server.streamable_http_app(streamable_http_path="/mcp")
+    if args.sse:
+        app = server.sse_app(sse_path="/sse")
+        endpoint = f"http://127.0.0.1:{args.port}/sse"
+    else:
+        app = server.streamable_http_app(streamable_http_path="/mcp")
+        endpoint = f"http://127.0.0.1:{args.port}/mcp"
     if args.token:
         inner = app
         expected = f"Bearer {args.token}"
@@ -175,7 +183,7 @@ def main() -> None:
             await inner(scope, receive, send)
 
         app = auth_app  # type: ignore[assignment]
-    print(f"Demo MCP server on http://127.0.0.1:{args.port}/mcp", file=sys.stderr)
+    print(f"Demo MCP server on {endpoint}", file=sys.stderr)
     uvicorn.run(app, host="127.0.0.1", port=args.port, log_level="warning")
 
 

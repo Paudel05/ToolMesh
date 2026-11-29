@@ -39,6 +39,7 @@
       <legend>Transport</legend>
       <label><input type="radio" name="transport" value="stdio" checked> Local process (stdio)</label>
       <label><input type="radio" name="transport" value="http"> Streamable HTTP</label>
+      <label><input type="radio" name="transport" value="sse"> Legacy SSE</label>
     </fieldset>
     <div data-for="stdio">
       <label>Command<input name="command" placeholder="python, node, npx, uvx or C:\path\to\server.exe"></label>
@@ -46,9 +47,27 @@
       <label>Working directory <small>optional</small><input name="cwd" placeholder="C:\servers"></label>
       <label>Environment variables <small>KEY=VALUE, one per line. The server gets only these plus a minimal system environment.</small><textarea name="env" rows="3" placeholder="GITHUB_TOKEN=ghp_..."></textarea></label>
     </div>
-    <div data-for="http" hidden>
+    <div data-for="http sse" hidden>
       <label>Endpoint URL<input name="url" placeholder="http://127.0.0.1:8000/mcp"></label>
       <label>HTTP headers <small>Name: value, one per line</small><textarea name="headers" rows="3" placeholder="Authorization: Bearer ..."></textarea></label>
+      <label>Authentication
+        <select name="auth_type">
+          <option value="none">None / custom headers only</option>
+          <option value="bearer">Bearer token</option>
+          <option value="api_key">API key header</option>
+        </select>
+      </label>
+      <label>Token / API key<input name="auth_token" type="password" autocomplete="off"></label>
+      <label>API key header name <small>used only for API key auth</small><input name="auth_header" value="X-API-Key"></label>
+    </div>
+    <div class="row">
+      <label style="flex:1">Connect timeout (seconds)<input name="connect_timeout" type="number" min="1" max="300" value="10"></label>
+      <label style="flex:1">Per-call timeout (seconds)<input name="call_timeout" type="number" min="1" max="300" value="15"></label>
+    </div>
+    <p class="note">Test the connection before saving. The test only connects and inspects; it does not call tools.</p>
+    <div class="row">
+      <button type="button" class="btn" id="dlg-test-connection">Test connection</button>
+      <span class="note" id="test-connection-result" role="status"></span>
     </div>
     <p class="note">Credentials are stored unencrypted in the local SQLite database. Values are masked in the UI and reports where recognizable. Stdio commands run with your user permissions (not sandboxed); connect only trusted servers.</p>
     <p class="form-error" id="form-error" role="alert"></p>

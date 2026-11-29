@@ -2,7 +2,7 @@
 
 ## Architecture summary
 
-ToolMesh is a local, single-user Python web app. `run_toolmesh.py` launches Uvicorn on loopback; `toolmesh/app.py` serves a Starlette REST API and dependency-free static dashboard. `toolmesh/db.py` stores server profiles and run history in SQLite. The app runs checks in background threads, and `toolmesh/engine.py` uses the official MCP Python SDK to test configured servers. `toolmesh/diagnostics.py` handles failure classification, secret redaction, and sample arguments; `toolmesh/report.py` exports reports; `toolmesh/compare.py` compares runs. The bundled demo is an optional stdio sample. Existing transports are stdio and Streamable HTTP; the dashboard includes server management, runs, reports, settings, and help.
+ToolMesh is a local, single-user Python web app. `run_toolmesh.py` launches Uvicorn on loopback; `toolmesh/app.py` serves a Starlette REST API and dependency-free static dashboard. `toolmesh/db.py` stores server profiles and run history in SQLite. The app runs checks in background threads, and `toolmesh/engine.py` uses the official MCP Python SDK over stdio, Streamable HTTP, or legacy SSE. `toolmesh/diagnostics.py` handles failure classification, secret redaction, and sample arguments; `toolmesh/report.py` exports reports; `toolmesh/compare.py` compares runs. The bundled demo is an optional stdio sample. The dashboard includes server management, runs, reports, settings, and help.
 
 ## Decisions and constraints
 
@@ -10,7 +10,7 @@ ToolMesh is a local, single-user Python web app. `run_toolmesh.py` launches Uvic
 - Keep existing broad failure classes for API compatibility and add explicit, human-readable diagnostic categories and stderr excerpts for the run UI.
 - When a requested port is unavailable, scan upward for the next bindable port and display/open the selected loopback URL.
 - Keep the app bound to `127.0.0.1`; health status is a simple `GET /health`.
-- Do not claim test coverage or commits that could not be run. This workspace has no `.git` directory and no Git executable, so requested per-phase commits are unavailable here.
+- Do not claim test coverage or commits that could not be run. Git is now installed and Phase 1 is committed as `933dc9a`.
 
 ## Phase checklist
 
@@ -21,13 +21,13 @@ ToolMesh is a local, single-user Python web app. `run_toolmesh.py` launches Uvic
 - [x] Make the Windows launcher work both by double-click and from PowerShell.
 - [x] Add and test `GET /health`.
 - [x] Run the full test suite, fix failures, and update this checklist.
-- [ ] Create the Phase 1 Git commit (blocked: no `.git` repository and no Git executable in this workspace).
+- [x] Commit Phase 1 as `933dc9a` (`phase 1 done`).
 
 ### Phase 2 — Transports & configuration
-- [ ] Support stdio, Streamable HTTP, and legacy SSE transports.
-- [ ] Support per-server command/args/cwd/env, URL, headers, bearer/API-key auth, connect timeout, and per-call timeout.
-- [ ] Add a test-connection action before saving a server.
-- [ ] Add focused tests and documentation; run all tests; commit (if Git is available).
+- [x] Support stdio, Streamable HTTP, and legacy SSE transports.
+- [x] Support per-server command/args/cwd/env, URL, headers, bearer/API-key auth, connect timeout, and per-call timeout.
+- [x] Add a discovery-only test-connection action before saving a server.
+- [x] Add pytest development requirements, strengthen local-data ignores, add focused tests and docs, run all tests, and commit Phase 2.
 
 ### Phase 3 — Test engine (core value)
 - [ ] Organize checks as separately testable units registered in a check registry, with pass/warn/fail/skip, severity, evidence, and fix suggestions.
@@ -86,4 +86,7 @@ ToolMesh is a local, single-user Python web app. `run_toolmesh.py` launches Uvic
 - The Windows launcher was run from PowerShell and `/health` responded successfully. A live port-conflict test selected `8421` when `8420` was occupied. Browser auto-open URL selection is covered with a mocked startup test.
 - Validation: `python -m pytest -q` — 44 passed, 12 subtests passed; `python tests/smoke_test.py` — passed; `python -m compileall -q toolmesh examples tests run_toolmesh.py` — passed; `python -m pip check` — passed.
 - Skipped: a manual double-click/GUI launch was not exercised because no desktop UI automation was available. The same batch launcher was verified from PowerShell, and browser opening was unit-tested without opening a real browser.
-- Git commits: unavailable in this workspace (not a Git repository; Git executable not installed).
+- Phase 1 is committed as `933dc9a` (`phase 1 done`).
+- Phase 2 validation: `python -m pytest -q` — 50 passed, 12 subtests passed; `python tests/smoke_test.py` — passed; `python -m compileall -q toolmesh examples tests run_toolmesh.py` — passed; `python -m pip check` — passed. The added transport tests exercised authenticated Streamable HTTP and legacy SSE against the bundled demo.
+- Ignore rules verified with `git check-ignore` for `.venv`, `__pycache__`, `.pytest_cache`, and `data/toolmesh.db`.
+- Phase 2 commit: pending.
