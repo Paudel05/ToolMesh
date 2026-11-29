@@ -89,4 +89,4 @@ ToolMesh is a local, single-user Python web app. `run_toolmesh.py` launches Uvic
 - Phase 1 is committed as `933dc9a` (`phase 1 done`).
 - Phase 2 validation: `python -m pytest -q` — 50 passed, 12 subtests passed; `python tests/smoke_test.py` — passed; `python -m compileall -q toolmesh examples tests run_toolmesh.py` — passed; `python -m pip check` — passed. The added transport tests exercised authenticated Streamable HTTP and legacy SSE against the bundled demo.
 - Ignore rules verified with `git check-ignore` for `.venv`, `__pycache__`, `.pytest_cache`, and `data/toolmesh.db`.
-- Phase 2 commit: pending.
+- Phase 2 committed as `9d2ac01` (`phase 2 transports and configuration`).
