@@ -65,6 +65,13 @@ require `--execute-mode all --unsafe-tools --unsafe-tool-consent`. Formats are
 check, `--fail-under` threshold, or detected baseline regression returns a
 non-zero exit code.
 
+## GitHub Actions
+
+The reusable composite action installs the runtime dependencies, runs the CLI,
+adds a score summary to the workflow run, and uploads a self-contained HTML
+report. See the [GitHub Actions guide](docs/github-action.md) and
+[example workflow](examples/github-workflow.yml).
+
 ## First test in 30 seconds
 
 1. On the dashboard, choose **Add optional sample server** (or **Add server** to connect your own).
@@ -155,6 +162,10 @@ examples/demo_server.py  demo MCP server (stdio or --http [--token X])
 tests/smoke_test.py      end-to-end self-check
 ```
 
-CI is defined for Windows and Linux with Python 3.10–3.13 in `.github/workflows/ci.yml`. This workflow has not yet run on GitHub because this workspace is not connected to a Git repository or remote.
+Unit and smoke-test CI is defined for Windows and Linux with Python 3.10–3.13
+in `.github/workflows/ci.yml`. The GitHub Action and an example MCP workflow are
+documented in [docs/github-action.md](docs/github-action.md). These workflows
+have not yet been run on GitHub from this workspace because no Git remote is
+configured.
 
 REST API: `GET /health`, `GET/POST /api/servers`, `GET/PUT/DELETE /api/servers/{id}`, `GET/POST /api/servers/{id}/runs`, `GET /api/runs/{id}`, `GET /api/runs/{id}/report.html|json`, `GET /api/compare?base=&head=`.

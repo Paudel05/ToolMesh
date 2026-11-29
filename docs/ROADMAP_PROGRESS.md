@@ -51,9 +51,9 @@ ToolMesh is a local, single-user Python web app. `run_toolmesh.py` launches Uvic
 - [x] Add focused tests and documentation; run all tests; commit (if Git is available).
 
 ### Phase 6 — CI integration
-- [ ] Add a reusable GitHub Action that installs ToolMesh, tests an MCP server, uploads an HTML report, and posts a summary.
-- [ ] Add `examples/github-workflow.yml` and CI documentation.
-- [ ] Add focused tests where practical; run all tests; commit (if Git is available).
+- [x] Add a reusable GitHub Action that installs runtime dependencies, tests an MCP server, uploads an HTML report, and posts a score summary.
+- [x] Add `examples/github-workflow.yml` and CI documentation.
+- [x] Add focused tests; run all tests; commit (if Git is available). Phase 9 will switch the action from the source checkout to the installable package.
 
 ### Phase 7 — Reports & sharing
 - [ ] Export self-contained HTML and JSON reports per run.
@@ -100,3 +100,7 @@ ToolMesh is a local, single-user Python web app. `run_toolmesh.py` launches Uvic
 - Phase 4 validation: `python -m pytest -q` — 63 passed, 18 subtests passed; `python tests/smoke_test.py` — passed; `python -m compileall -q toolmesh examples tests run_toolmesh.py` — passed; `python -m pip check` — passed. Browser verification ran the bundled server twice and confirmed the selected-run comparison UI rendered “NO REGRESSIONS” for unchanged runs.
 - Phase 5 added `python -m toolmesh serve` and `test`, with stdio/URL/JSON-config targets, no-shell Windows command parsing, explicit tool-execution consent, validated config values, five report formats, output files, score thresholds, and baseline regression exit codes. README CLI and pytest instructions were added.
 - Phase 5 validation: focused CLI/startup tests — 10 passed, 5 subtests passed; full suite — 70 passed, 23 subtests passed; smoke test — passed (the expected invalid-JSON diagnostic is exercised by its stdout-pollution scenario); `compileall`, `git diff --check`, and `pip check` — passed. A live `python -m toolmesh test` run against `examples/demo_server.py` completed successfully in discovery-only mode.
+- Phase 5 committed as `8b20725` (`phase 5: add CI-ready command line interface`).
+- Phase 6 added a composite GitHub Action with stdio/HTTP/SSE/config targets, safe-by-default execution consent, optional score/baseline gates, JSON-to-self-contained-HTML report generation, artifact upload, GitHub step summary, and score/verdict outputs. Added a reusable workflow example and `docs/github-action.md`.
+- Phase 6 validation: full suite — 73 passed, 23 subtests passed; smoke test — passed; action YAML and example workflow parsed successfully; `compileall`, `pip check`, and `git diff --check` — passed. A local end-to-end simulation ran the CLI against the demo and verified the helper created HTML, a 50/100 score summary, and GitHub outputs. Pylance reported no diagnostics in the new Python modules.
+- Skipped: a hosted GitHub Actions run was not possible because this workspace has no configured Git remote. The action currently installs runtime dependencies and imports ToolMesh from the checked-out source; Phase 9 will change the install step to use the packaged project.

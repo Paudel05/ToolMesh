@@ -1,0 +1,17 @@
+name: MCP compatibility
+
+on:
+  pull_request:
+  push:
+  workflow_dispatch:
+
+jobs:
+  toolmesh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test the bundled stdio demo server
+        uses: ./
+        with:
+          stdio-command: python examples/demo_server.py
+          report-path: artifacts/toolmesh-report.html

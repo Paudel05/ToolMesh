@@ -1,0 +1,144 @@
+name: ToolMesh MCP compatibility test
+description: Test an MCP server in CI and publish an HTML report and score summary.
+inputs:
+  python-version:
+    description: Python version used to run ToolMesh.
+    required: false
+    default: "3.11"
+  stdio-command:
+    description: Stdio server command, for example python server.py.
+    required: false
+    default: ""
+  url:
+    description: MCP endpoint URL for Streamable HTTP or SSE.
+    required: false
+    default: ""
+  transport:
+    description: HTTP transport used with url (http or sse).
+    required: false
+    default: http
+  config:
+    description: Path to a ToolMesh JSON server configuration.
+    required: false
+    default: ""
+  execute-mode:
+    description: none, read_only, non_destructive, or all; defaults to discovery only.
+    required: false
+    default: none
+  consent:
+    description: Explicitly allow selected tool calls when execute-mode is not none.
+    required: false
+    default: "false"
+  unsafe-tools:
+    description: Disable safe mode so destructive-looking tools can be selected.
+    required: false
+    default: "false"
+  unsafe-tool-consent:
+    description: Separate acknowledgement required when unsafe-tools is true.
+    required: false
+    default: "false"
+  fail-under:
+    description: Fail the action if the compatibility score is below this value.
+    required: false
+    default: ""
+  baseline:
+    description: Optional previous ToolMesh JSON report; fail on regressions.
+    required: false
+    default: ""
+  report-path:
+    description: HTML report path relative to the workflow workspace.
+    required: false
+    default: toolmesh-report.html
+outputs:
+  score:
+    description: Compatibility score from 0 to 100.
+    value: ${{ steps.prepare-report.outputs.score }}
+  verdict:
+    description: ToolMesh run verdict.
+    value: ${{ steps.prepare-report.outputs.verdict }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v5
+      with:
+        python-version: ${{ inputs.python-version }}
+    - name: Install ToolMesh runtime dependencies
+      shell: bash
+      env:
+        TOOLMESH_ACTION_PATH: ${{ github.action_path }}
+      run: |
+        python -m pip install --upgrade pip
+        python -m pip install -r "$TOOLMESH_ACTION_PATH/requirements.txt"
+    - name: Run ToolMesh
+      id: test
+      continue-on-error: true
+      shell: bash
+      env:
+        PYTHONPATH: ${{ github.action_path }}
+        TOOLMESH_STDIO_COMMAND: ${{ inputs.stdio-command }}
+        TOOLMESH_URL: ${{ inputs.url }}
+        TOOLMESH_TRANSPORT: ${{ inputs.transport }}
+        TOOLMESH_CONFIG: ${{ inputs.config }}
+        TOOLMESH_EXECUTE_MODE: ${{ inputs.execute-mode }}
+        TOOLMESH_CONSENT: ${{ inputs.consent }}
+        TOOLMESH_UNSAFE_TOOLS: ${{ inputs.unsafe-tools }}
+        TOOLMESH_UNSAFE_TOOL_CONSENT: ${{ inputs.unsafe-tool-consent }}
+        TOOLMESH_FAIL_UNDER: ${{ inputs.fail-under }}
+        TOOLMESH_BASELINE: ${{ inputs.baseline }}
+        TOOLMESH_JSON_PATH: ${{ runner.temp }}/toolmesh-action-report.json
+      run: |
+        set -euo pipefail
+        target_count=0
+        [[ -n "$TOOLMESH_STDIO_COMMAND" ]] && target_count=$((target_count + 1))
+        [[ -n "$TOOLMESH_URL" ]] && target_count=$((target_count + 1))
+        [[ -n "$TOOLMESH_CONFIG" ]] && target_count=$((target_count + 1))
+        if [[ "$target_count" -ne 1 ]]; then
+          echo "Provide exactly one of stdio-command, url, or config." >&2
+          exit 2
+        fi
+
+        args=(test --format json --output "$TOOLMESH_JSON_PATH" --execute-mode "$TOOLMESH_EXECUTE_MODE")
+        if [[ -n "$TOOLMESH_STDIO_COMMAND" ]]; then
+          args+=(--stdio "$TOOLMESH_STDIO_COMMAND")
+        elif [[ -n "$TOOLMESH_URL" ]]; then
+          args+=(--url "$TOOLMESH_URL" --transport "$TOOLMESH_TRANSPORT")
+        else
+          args+=(--config "$TOOLMESH_CONFIG")
+        fi
+        [[ "$TOOLMESH_CONSENT" == "true" ]] && args+=(--consent)
+        [[ "$TOOLMESH_UNSAFE_TOOLS" == "true" ]] && args+=(--unsafe-tools)
+        [[ "$TOOLMESH_UNSAFE_TOOL_CONSENT" == "true" ]] && args+=(--unsafe-tool-consent)
+        [[ -n "$TOOLMESH_FAIL_UNDER" ]] && args+=(--fail-under "$TOOLMESH_FAIL_UNDER")
+        [[ -n "$TOOLMESH_BASELINE" ]] && args+=(--baseline "$TOOLMESH_BASELINE")
+        python -m toolmesh "${args[@]}"
+    - name: Prepare HTML report and workflow summary
+      id: prepare-report
+      if: always()
+      shell: bash
+      env:
+        PYTHONPATH: ${{ github.action_path }}
+        TOOLMESH_JSON_PATH: ${{ runner.temp }}/toolmesh-action-report.json
+        TOOLMESH_HTML_PATH: ${{ inputs.report-path }}
+      run: |
+        if [[ ! -f "$TOOLMESH_JSON_PATH" ]]; then
+          {
+            echo "## ToolMesh MCP compatibility"
+            echo
+            echo "ToolMesh did not produce a report. See the action logs for the startup or configuration error."
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit 0
+        fi
+        python -m toolmesh.github_action \
+          --json-report "$TOOLMESH_JSON_PATH" \
+          --html-report "$TOOLMESH_HTML_PATH"
+    - name: Upload HTML report
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: toolmesh-report
+        path: ${{ inputs.report-path }}
+        if-no-files-found: warn
+    - name: Return ToolMesh failure status
+      if: steps.test.outcome == 'failure'
+      shell: bash
+      run: exit 1
