@@ -56,10 +56,10 @@ ToolMesh is a local, single-user Python web app. `run_toolmesh.py` launches Uvic
 - [x] Add focused tests; run all tests; commit (if Git is available). Phase 9 will switch the action from the source checkout to the installable package.
 
 ### Phase 7 — Reports & sharing
-- [ ] Export self-contained HTML and JSON reports per run.
-- [ ] Add an SVG compatibility badge endpoint/file.
-- [ ] Add report filtering by server, status, and date.
-- [ ] Add focused tests and documentation; run all tests; commit (if Git is available).
+- [x] Export self-contained HTML and JSON reports per run.
+- [x] Add an SVG compatibility badge endpoint/file.
+- [x] Add report filtering by server, status, and date.
+- [x] Add focused tests and documentation; run all tests; commit (if Git is available).
 
 ### Phase 8 — Import from MCP client configs
 - [ ] Import Claude Desktop, Cursor, and VS Code server configurations.
@@ -104,3 +104,6 @@ ToolMesh is a local, single-user Python web app. `run_toolmesh.py` launches Uvic
 - Phase 6 added a composite GitHub Action with stdio/HTTP/SSE/config targets, safe-by-default execution consent, optional score/baseline gates, JSON-to-self-contained-HTML report generation, artifact upload, GitHub step summary, and score/verdict outputs. Added a reusable workflow example and `docs/github-action.md`.
 - Phase 6 validation: full suite — 73 passed, 23 subtests passed; smoke test — passed; action YAML and example workflow parsed successfully; `compileall`, `pip check`, and `git diff --check` — passed. A local end-to-end simulation ran the CLI against the demo and verified the helper created HTML, a 50/100 score summary, and GitHub outputs. Pylance reported no diagnostics in the new Python modules.
 - Skipped: a hosted GitHub Actions run was not possible because this workspace has no configured Git remote. The action currently installs runtime dependencies and imports ToolMesh from the checked-out source; Phase 9 will change the install step to use the packaged project.
+- Phase 6 committed as `3417e0c` (`phase 6: add GitHub Actions integration`).
+- Phase 7 added a downloadable SVG badge at `/api/servers/{id}/badge.svg`, generated from the latest completed score (or “not tested”), and a server-page badge download. The Reports page now filters its latest 100 completed runs by server, verdict, and date; existing per-run HTML and sanitized JSON downloads remain available.
+- Phase 7 validation: full suite — 74 passed, 23 subtests passed; smoke test — passed; `compileall`, `pip check`, and `git diff --check` — passed. Browser-tested the server/verdict/date filters on representative runs and confirmed the server detail exposes the badge download. The badge endpoint test covered untested and 92/100 states and unknown-server handling.

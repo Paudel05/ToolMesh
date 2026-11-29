@@ -580,6 +580,56 @@ async def run_report(request: Request):
     return err("Unknown format", 404)
 
 
+def compatibility_badge_svg(score: int | None) -> str:
+    """Render a self-contained SVG badge for the latest compatibility score."""
+    if score is None:
+        value, color = "not tested", "#6b7280"
+    else:
+        value = f"{score}/100"
+        color = "#1f8a5b" if score >= 90 else "#b7791f" if score >= 75 else "#c8323b"
+    label = "MCP compatibility"
+    return (
+        '<svg xmlns="http://www.w3.org/2000/svg" width="190" height="20" role="img" '
+        f'aria-label="{label}: {value}"><title>{label}: {value}</title>'
+        '<linearGradient id="b" x2="0" y2="100%"><stop offset="0" stop-color="#bbb" '
+        'stop-opacity=".1"/><stop offset="1" stop-opacity=".1"/></linearGradient>'
+        '<clipPath id="a"><rect width="190" height="20" rx="3"/></clipPath>'
+        '<g clip-path="url(#a)"><path fill="#555" d="M0 0h130v20H0z"/>'
+        f'<path fill="{color}" d="M130 0h60v20h-60z"/>'
+        '<path fill="url(#b)" d="M0 0h190v20H0z"/></g>'
+        '<g fill="#fff" text-anchor="middle" font-family="Verdana,Geneva,DejaVu Sans,sans-serif" '
+        'text-rendering="geometricPrecision" font-size="11">'
+        '<text x="65" y="14">MCP compatibility</text>'
+        f'<text x="160" y="14">{value}</text></g></svg>'
+    )
+
+
+async def server_badge(request: Request):
+    sid = request.path_params["sid"]
+    server = db.get_server(sid)
+    if not server:
+        return err("Server not found", 404)
+    run = db.latest_completed_run(sid)
+    summary = run.get("summary") if run else None
+    score = summary.get("score") if isinstance(summary, dict) else None
+    try:
+        numeric_score = float(score) if not isinstance(score, bool) else math.nan
+    except (TypeError, ValueError, OverflowError):
+        numeric_score = math.nan
+    if not math.isfinite(numeric_score):
+        score = None
+    else:
+        score = max(0, min(100, round(numeric_score)))
+    return Response(
+        compatibility_badge_svg(score),
+        media_type="image/svg+xml",
+        headers={
+            "Cache-Control": "no-store",
+            "Content-Disposition": f'attachment; filename="toolmesh-badge-{sid}.svg"',
+        },
+    )
+
+
 async def compare_runs(request: Request):
     a, b = db.get_run(request.query_params.get("base", "")), db.get_run(request.query_params.get("head", ""))
     if not a or not b:
@@ -607,6 +657,7 @@ def create_app() -> Starlette:
         Route("/api/test-connection", test_connection, methods=["POST"]),
         Route("/api/runs", runs_list, methods=["GET"]),
         Route("/api/servers/demo", servers_demo, methods=["POST"]),
+        Route("/api/servers/{sid}/badge.svg", server_badge, methods=["GET"]),
         Route("/api/servers/{sid}", server_detail, methods=["GET", "PUT", "DELETE"]),
         Route("/api/servers/{sid}/runs", runs_for_server, methods=["GET", "POST"]),
         Route("/api/runs/{rid}", run_detail, methods=["GET", "DELETE"]),

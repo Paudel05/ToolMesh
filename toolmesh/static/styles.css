@@ -100,6 +100,7 @@ main { padding: 28px clamp(16px, 3vw, 40px) 60px; min-width: 0; outline: none; }
 .server-card { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 16px; }
 .server-card .dot { flex: 0 0 10px; }
 .server-card .server-result { color: var(--mute); white-space: nowrap; font-size: 13px; }
+.report-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; max-width: 1000px; }
 .search { max-width: 420px; }
 .empty-state { text-align: left; }
 .empty-state p { color: var(--mute); }
@@ -118,7 +119,7 @@ main { padding: 28px clamp(16px, 3vw, 40px) 60px; min-width: 0; outline: none; }
 .probe-options { border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; margin: 4px 0 12px; }
 .probe-options > strong { display: block; margin-bottom: 8px; font-size: 13px; }
 .field { display: grid; gap: 4px; margin-bottom: 10px; font-size: 13px; font-weight: 500; }
-input[type=text], input[type=number], input:not([type]), textarea, select { font: inherit; font-weight: 400; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 7px 10px; width: 100%; }
+input[type=text], input[type=number], input[type=date], input:not([type]), textarea, select { font: inherit; font-weight: 400; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 7px 10px; width: 100%; }
 textarea { font-family: var(--mono); font-size: 12.5px; resize: vertical; }
 
 /* scorecard */

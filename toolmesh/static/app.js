@@ -163,8 +163,17 @@ function viewRunList(reportsOnly) {
     state.currentServer = null;
     const runs = reportsOnly ? state.runs.filter((run) => run.status === "done") : state.runs;
     const title = reportsOnly ? "Reports" : "Test Runs";
-    $("#main").innerHTML = `<div class="head"><div style="flex:1"><h1>${title}</h1><p class="note">${reportsOnly ? "Completed reports from the latest 100 runs." : "Latest 100 stored test runs; results are actual executions."}</p></div></div>
-      ${runs.length ? `<label class="field search">Search ${reportsOnly ? "reports" : "runs"}<input id="run-search" type="search" placeholder="Filter by server name or status"></label>
+    const reportFilters = reportsOnly ? `<div class="report-filters">
+        <label class="field">Server<select id="report-server"><option value="">All servers</option>
+          ${state.servers.map((server) => `<option value="${esc(server.id)}">${esc(server.name)}</option>`).join("")}</select></label>
+        <label class="field">Verdict<select id="report-status"><option value="">All verdicts</option>
+          <option value="passed">All checks passed</option><option value="passed_with_warnings">Passed with warnings</option>
+          <option value="issues">Failures found</option><option value="failed">Could not complete testing</option></select></label>
+        <label class="field">From date<input id="report-from" type="date"></label>
+        <label class="field">To date<input id="report-to" type="date"></label>
+      </div>` : "";
+    $("#main").innerHTML = `<div class="head"><div style="flex:1"><h1>${title}</h1><p class="note">${reportsOnly ? "Completed reports from the latest 100 runs. Filter by server, verdict, or date." : "Latest 100 stored test runs; results are actual executions."}</p></div></div>
+      ${runs.length ? `${reportFilters}<label class="field search">Search ${reportsOnly ? "reports" : "runs"}<input id="run-search" type="search" placeholder="Filter by server or status"></label>
         <section class="panel flush"><div class="tablewrap"><table><thead><tr><th>Server</th><th>Started</th><th>Status</th><th class="num">Score</th><th class="num">Passed</th><th class="num">Failed</th><th class="num">Warnings</th>${reportsOnly ? "<th>Downloads</th>" : ""}</tr></thead><tbody id="run-rows"></tbody></table></div></section>` :
         `<section class="panel empty-state"><h2>${reportsOnly ? "No reports yet" : "No test runs yet"}</h2><p>${reportsOnly ? "Completed test runs will appear here with HTML and JSON downloads." : "Run tests from a configured server to build your history."}</p>
           <a class="btn" href="#/servers">View servers</a></section>`}`;
@@ -172,9 +181,19 @@ function viewRunList(reportsOnly) {
     if (!search) return;
     const render = () => {
       const query = search.value.trim().toLowerCase();
+      const selectedServer = reportsOnly ? $("#report-server").value : "";
+      const selectedVerdict = reportsOnly ? $("#report-status").value : "";
+      const fromDate = reportsOnly ? $("#report-from").value : "";
+      const toDate = reportsOnly ? $("#report-to").value : "";
       const filtered = runs.filter((run) => {
         const server = state.servers.find((item) => item.id === run.server_id);
-        return `${server?.name || ""} ${run.status}`.toLowerCase().includes(query);
+        const verdict = run.status === "done" ? run.summary?.verdict || "" : run.status;
+        const runDate = String(run.started_at || "").slice(0, 10);
+        return (!selectedServer || run.server_id === selectedServer)
+          && (!selectedVerdict || verdict === selectedVerdict)
+          && (!fromDate || runDate >= fromDate)
+          && (!toDate || runDate <= toDate)
+          && `${server?.name || ""} ${run.status} ${VERDICT[verdict] || verdict}`.toLowerCase().includes(query);
       });
       $("#run-rows").innerHTML = filtered.map((run) => {
         const server = state.servers.find((item) => item.id === run.server_id);
@@ -192,6 +211,11 @@ function viewRunList(reportsOnly) {
       });
     };
     search.addEventListener("input", render);
+    if (reportsOnly) {
+      ["#report-server", "#report-status", "#report-from", "#report-to"].forEach((selector) => {
+        $(selector).addEventListener("change", render);
+      });
+    }
     render();
 }
 
@@ -245,7 +269,7 @@ async function viewServer(id, tab) {
         <div class="target mono">${esc(targetOf(s))}</div>
         <div class="note">${esc(latestTestLabel(latest))}</div>
       </div>
-      <div class="row"><button class="btn" id="b-edit">Edit</button><button class="btn danger" id="b-del">Delete</button></div>
+      <div class="row"><a class="btn" href="/api/servers/${id}/badge.svg" download>Badge SVG</a><button class="btn" id="b-edit">Edit</button><button class="btn danger" id="b-del">Delete</button></div>
     </div>
     ${runPanel(s)}
     <div class="tabs"><a href="#/server/${id}" class="${tab === "latest" ? "on" : ""}">Latest run</a><a href="#/server/${id}/history" class="${tab === "history" ? "on" : ""}">History (${runs.length})</a></div>

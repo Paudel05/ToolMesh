@@ -72,6 +72,14 @@ adds a score summary to the workflow run, and uploads a self-contained HTML
 report. See the [GitHub Actions guide](docs/github-action.md) and
 [example workflow](examples/github-workflow.yml).
 
+## Reports and badges
+
+The Reports page filters the latest 100 completed runs by server, verdict, and
+date. Each run has self-contained HTML and sanitized JSON downloads. From a
+server page, use **Badge SVG** to download the current compatibility badge; the
+loopback endpoint is `/api/servers/{server-id}/badge.svg`. Commit the downloaded
+SVG to your repository if you want to display it in a README.
+
 ## First test in 30 seconds
 
 1. On the dashboard, choose **Add optional sample server** (or **Add server** to connect your own).
@@ -168,4 +176,4 @@ documented in [docs/github-action.md](docs/github-action.md). These workflows
 have not yet been run on GitHub from this workspace because no Git remote is
 configured.
 
-REST API: `GET /health`, `GET/POST /api/servers`, `GET/PUT/DELETE /api/servers/{id}`, `GET/POST /api/servers/{id}/runs`, `GET /api/runs/{id}`, `GET /api/runs/{id}/report.html|json`, `GET /api/compare?base=&head=`.
+REST API: `GET /health`, `GET/POST /api/servers`, `GET/PUT/DELETE /api/servers/{id}`, `GET/POST /api/servers/{id}/runs`, `GET /api/servers/{id}/badge.svg`, `GET /api/runs/{id}`, `GET /api/runs/{id}/report.html|json`, `GET /api/compare?base=&head=`.

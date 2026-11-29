@@ -176,6 +176,15 @@ def list_runs(server_id: str | None = None, limit: int = 100) -> list[dict]:
         return [_run_row(r, False) for r in rows]
 
 
+def latest_completed_run(server_id: str) -> dict | None:
+    with _lock, connect() as c:
+        row = c.execute(
+            "SELECT * FROM runs WHERE server_id=? AND status='done' ORDER BY rowid DESC LIMIT 1",
+            (server_id,),
+        ).fetchone()
+        return _run_row(row, False) if row else None
+
+
 def get_run(rid: str) -> dict | None:
     with _lock, connect() as c:
         r = c.execute("SELECT * FROM runs WHERE id=?", (rid,)).fetchone()

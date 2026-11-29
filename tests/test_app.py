@@ -104,6 +104,25 @@ class ToolMeshAppTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json(), {"status": "ok"})
 
+    def test_server_badge_is_downloadable_before_and_after_a_completed_run(self):
+        server = self.app_module.db.save_server({"name": "Badge demo", "transport": "stdio"})
+
+        untested = self.client.get(f"/api/servers/{server['id']}/badge.svg")
+
+        self.assertEqual(untested.status_code, 200)
+        self.assertEqual(untested.headers["content-type"], "image/svg+xml")
+        self.assertIn("MCP compatibility: not tested", untested.text)
+        self.assertIn("attachment; filename=", untested.headers["content-disposition"])
+
+        run_id = self.app_module.db.create_run(server["id"], {})
+        self.app_module.db.finish_run(run_id, {"summary": {"score": 92}})
+        response = self.client.get(f"/api/servers/{server['id']}/badge.svg")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("MCP compatibility: 92/100", response.text)
+        self.assertIn("#1f8a5b", response.text)
+        self.assertEqual(self.client.get("/api/servers/missing/badge.svg").status_code, 404)
+
     def test_demo_profile_repairs_missing_key_on_existing_configuration(self):
         existing = self.app_module.db.save_server(self._demo_server_data({}))
 
