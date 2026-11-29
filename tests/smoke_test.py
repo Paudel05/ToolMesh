@@ -17,6 +17,7 @@ from toolmesh.compare import compare  # noqa: E402
 from toolmesh.engine import run_suite  # noqa: E402
 
 DEMO = str(ROOT / "examples" / "demo_server.py")
+BROKEN_DEMO = str(ROOT / "examples" / "broken_server.py")
 
 
 def by_target(result, cid, target=None):
@@ -94,7 +95,7 @@ def main() -> int:
 
     print("3. Run with a stdout-polluting build (regression scenario)")
     secret = "sk-test-secret-value-42"
-    cfg2 = {**base, "args": [DEMO, "--broken"], "env": {"DEMO_API_KEY": secret}}
+    cfg2 = {**base, "args": [BROKEN_DEMO], "env": {"DEMO_API_KEY": secret}}
     r2 = anyio.run(run_suite, cfg2, {**opts, "version_matrix": False}, None)
     expect(by_target(r2, "EXEC-001", "lookup_customer")["status"] == "pass", "auth fixed when key provided")
     expect(by_target(r2, "STDIO-001")["status"] == "fail", "stdout pollution detected")

@@ -75,10 +75,10 @@ ToolMesh is a local, single-user Python web app. `run_toolmesh.py` launches Uvic
 - [x] Add focused verification and documentation; run all tests; commit (if Git is available).
 
 ### Phase 10 — Final QA
-- [ ] Run the full test suite and end-to-end demo checks over stdio and HTTP; create an HTTP demo if needed.
-- [ ] Add an intentionally broken demo server and prove its failures are detected.
-- [ ] Fix remaining errors and record any skipped verification with a reason.
-- [ ] Commit final QA (if Git is available) and provide exact run/test commands and known issues.
+- [x] Run the full test suite and end-to-end demo checks over stdio and HTTP; the existing demo server already supports Streamable HTTP.
+- [x] Add an intentionally broken demo server and prove its failures are detected.
+- [x] Fix remaining errors and record any skipped verification with a reason.
+- [x] Commit final QA (if Git is available) and provide exact run/test commands and known issues.
 
 ## Progress log
 
@@ -112,3 +112,7 @@ ToolMesh is a local, single-user Python web app. `run_toolmesh.py` launches Uvic
 - Phase 8 validation: full suite — 82 passed, 23 subtests passed; smoke test — passed; `compileall`, `pip check`, and `git diff --check` — passed. Browser-tested manual upload → preview (credential value not displayed) → confirmation and verified the profile appeared in the local server list. Windows/macOS/Linux path construction is unit-tested with simulated platform inputs; macOS/Linux filesystem detection was not exercised on this Windows host.
 - Phase 9 adds setuptools packaging for version 0.2.0, editable installation and the `toolmesh` console command, dependency ranges, packaged dashboard assets, Ruff configuration, project metadata, MIT license, changelog, contribution guide, and updated README/installation/Action documentation. The composite Action now installs the checked-out package.
 - Phase 9 validation: `pip install -e ".[dev]"` succeeded; installed CLI help and package/module versions reported 0.2.0; a built wheel contained the CLI, launcher module, and all dashboard assets; Ruff passed; full suite — 82 passed, 23 subtests passed; smoke test — `ALL CHECKS PASSED`; compileall, pip check, and `git diff --check` passed. Ruff identified two pre-existing ambiguous variable names in `engine.py`, renamed without behavior changes.
+- Phase 9 committed as `bcad3de` (`phase 9: package ToolMesh and update docs`).
+- Phase 10 adds `examples/broken_server.py`, a reusable stdio server that intentionally pollutes stdout, and updates the smoke test to use it. The existing `examples/demo_server.py --http` already provides the Streamable HTTP target, so no duplicate HTTP demo was needed.
+- Phase 10 validation: full suite — 82 passed, 23 subtests passed; smoke test — `ALL CHECKS PASSED`; Ruff, compileall, pip check, and `git diff --check` passed. The installed CLI and dashboard API both completed healthy stdio and HTTP runs with seven discovered tools and a passing handshake. The broken demo produced a non-zero CLI result and a failing `STDIO-001` check. HTTP server processes and dashboard test data were cleaned up after validation.
+- Skipped: a hosted GitHub Actions run remains unavailable because this repository has no configured remote. Windows was the only host OS; macOS/Linux behavior remains covered by platform-path unit tests and CI configuration, not local execution.
