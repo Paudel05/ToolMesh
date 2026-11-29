@@ -472,9 +472,14 @@ def validate_content_blocks(content: list[dict]) -> list[str]:
 
 def root_cause_line(log: str) -> str:
     import re
-    lines = [l.strip() for l in log.splitlines()]
-    hits = [l for l in lines if re.match(r"^[\w.]+(Error|Exception|Exit)\b.*", l) and "UnexpectedToolError" not in l
-            and "ToolError" not in l.split(":")[0]]
+    lines = [line.strip() for line in log.splitlines()]
+    hits = [
+        line
+        for line in lines
+        if re.match(r"^[\w.]+(Error|Exception|Exit)\b.*", line)
+        and "UnexpectedToolError" not in line
+        and "ToolError" not in line.split(":")[0]
+    ]
     return (hits[0] if hits else (lines[-1] if lines else ""))[:240]
 
 

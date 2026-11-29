@@ -1,7 +1,7 @@
 # GitHub Actions
 
 ToolMesh provides a composite GitHub Action at the repository root. It installs
-the runtime dependencies, runs the CLI in CI, writes a score and check summary
+the package from the checked-out project, runs the CLI in CI, writes a score and check summary
 to the workflow summary, exposes `score` and `verdict` outputs, and uploads a
 self-contained HTML report as the `toolmesh-report` artifact.
 
@@ -18,7 +18,7 @@ demo. To test your own server, replace the action input with one of:
 ```
 
 ```yaml
-- uses: toolmesh/toolmesh@v0.2.0
+- uses: OWNER/REPOSITORY@v0.2.0 # replace with the published repository
   with:
     url: https://mcp.example.com/mcp
     transport: http
@@ -44,7 +44,3 @@ Inputs include `python-version`, `stdio-command`, `url`, `transport`, `config`,
 ToolMesh JSON report and the action fails if regressions are detected. The
 action uploads the report even when checks fail, then returns a failing action
 status so CI can block a merge.
-
-This action currently runs the source checkout with its declared runtime
-dependencies. After packaging is introduced in Phase 9, the action install
-step will use ToolMesh's editable/installable package metadata.

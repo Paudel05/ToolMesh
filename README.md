@@ -2,9 +2,9 @@
 
 ToolMesh connects to an MCP server with the official MCP Python SDK. It runs protocol, discovery, schema, tool-execution, auth/config and error-handling checks against it. Every run is saved on your computer, so you can compare runs and catch regressions.
 
-ToolMesh is a local developer test harness, not a hosted or multi-user service. Review [installation](docs/installation.md), [client setup](docs/client-compatibility.md), [check catalog](docs/CHECKS.md), [architecture and security](docs/architecture-and-security.md), the [commercial assessment](docs/commercial-assessment.md), the [verification record](docs/verification.md), and the [release checklist](docs/release-checklist.md) before distributing it.
+ToolMesh is a local developer test harness, not a hosted or multi-user service. Review [installation](docs/installation.md), [client setup](docs/client-compatibility.md), [check catalog](docs/CHECKS.md), [architecture and security](docs/architecture-and-security.md), the [commercial assessment](docs/commercial-assessment.md), the [verification record](docs/verification.md), [contribution guide](CONTRIBUTING.md), [changelog](CHANGELOG.md), and [MIT license](LICENSE).
 
-## Launch on Windows
+## 60-second quickstart (Windows)
 
 1. Install **Python 3.11 or newer** from https://www.python.org/downloads/. Tick **"Add python.exe to PATH"** during setup. (3.10 also works.)
 2. Unzip `toolmesh.zip`, for example to `C:\ToolMesh`.
@@ -17,8 +17,8 @@ To launch from a terminal (PowerShell) instead:
 ```powershell
 cd C:\ToolMesh
 py -3 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe run_toolmesh.py            # --port 9000  --no-browser
+.\.venv\Scripts\python.exe -m pip install -e .
+.\.venv\Scripts\toolmesh.exe serve                    # --port 9000  --no-browser
 ```
 
 You can also launch from PowerShell with `.\start_toolmesh.bat`. Check `http://127.0.0.1:<printed-port>/health` for a simple liveness response.
@@ -37,23 +37,23 @@ Run the unit and API regression tests with pytest:
 
 ## CLI
 
-The CLI is available as `python -m toolmesh` now; Phase 9 will also install the
-short `toolmesh` command.
+After installing the project, the `toolmesh` command is available in the
+virtual environment. You can also use `python -m toolmesh`.
 
 ```powershell
 # Start the local dashboard (port fallback and browser opening match the launcher)
-.\.venv\Scripts\python.exe -m toolmesh serve
+.\.venv\Scripts\toolmesh.exe serve
 
 # Test without executing tools; stdio command arguments are passed without a shell
-.\.venv\Scripts\python.exe -m toolmesh test --stdio "python server.py" --format console
-.\.venv\Scripts\python.exe -m toolmesh test --url http://127.0.0.1:8000/mcp --format json --output report.json
-.\.venv\Scripts\python.exe -m toolmesh test --url http://127.0.0.1:8000/sse --transport sse --format html --output report.html
+.\.venv\Scripts\toolmesh.exe test --stdio "python server.py" --format console
+.\.venv\Scripts\toolmesh.exe test --url http://127.0.0.1:8000/mcp --format json --output report.json
+.\.venv\Scripts\toolmesh.exe test --url http://127.0.0.1:8000/sse --transport sse --format html --output report.html
 
 # Execute read-only tools only after explicit consent; fail CI below a score threshold
-.\.venv\Scripts\python.exe -m toolmesh test --stdio "python server.py" --execute-mode read_only --consent --fail-under 80
+.\.venv\Scripts\toolmesh.exe test --stdio "python server.py" --execute-mode read_only --consent --fail-under 80
 
 # Compare with the prior ToolMesh JSON report and fail if regressions are detected
-.\.venv\Scripts\python.exe -m toolmesh test --config server.json --baseline previous.json --format junit --output results.xml
+.\.venv\Scripts\toolmesh.exe test --config server.json --baseline previous.json --format junit --output results.xml
 ```
 
 `--config` accepts JSON containing a `server` object and optional `options`
@@ -67,7 +67,7 @@ non-zero exit code.
 
 ## GitHub Actions
 
-The reusable composite action installs the runtime dependencies, runs the CLI,
+The reusable composite action installs ToolMesh, runs the CLI,
 adds a score summary to the workflow run, and uploads a self-contained HTML
 report. See the [GitHub Actions guide](docs/github-action.md) and
 [example workflow](examples/github-workflow.yml).
@@ -86,6 +86,23 @@ From **Servers → Import configs**, ToolMesh can find standard Claude Desktop,
 Cursor, and VS Code config files on Windows, macOS, and Linux, or preview a
 manually uploaded JSON config. Select which server entries to import; no
 connection is made during import. See the [config import guide](docs/config-import.md).
+
+## 60-second quickstart (macOS/Linux)
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install -e .
+.venv/bin/toolmesh serve
+```
+
+In the browser, choose **Add optional sample server**, then **Run tests**.
+Tool execution requires the explicit consent prompts shown in the dashboard.
+
+## Screenshots
+
+- Dashboard: screenshot placeholder (capture the local dashboard before a public release).
+- Run details: screenshot placeholder (show score breakdown and check evidence).
+- Regression comparison: screenshot placeholder (show before/after changes).
 
 ## First test in 30 seconds
 
@@ -176,6 +193,27 @@ toolmesh/static/         dashboard (vanilla JS, no build step)
 examples/demo_server.py  demo MCP server (stdio or --http [--token X])
 tests/smoke_test.py      end-to-end self-check
 ```
+
+## FAQ and troubleshooting
+
+**PowerShell says the launcher is not recognized.** From the project directory,
+run `.\start_toolmesh.bat` (include the `.\` prefix). Or use the editable
+installation commands above.
+
+**Port 8420 is busy.** ToolMesh scans for the next available loopback port and
+prints the exact URL; open that URL rather than assuming port 8420.
+
+**A stdio server cannot be found.** Use an absolute executable path and verify
+the working directory and arguments in the server profile. ToolMesh does not
+run the command through a shell.
+
+**Why is the score below 100 when no checks failed?** Skipped checks do not
+earn points. Enable only the checks that are safe for your server, and review
+the check catalog before granting tool-execution consent.
+
+**Does a passing report certify Claude Desktop, Cursor, or VS Code?** No. It
+reports what ToolMesh's reference client exercised; it does not launch or
+certify third-party clients.
 
 Unit and smoke-test CI is defined for Windows and Linux with Python 3.10–3.13
 in `.github/workflows/ci.yml`. The GitHub Action and an example MCP workflow are

@@ -6,7 +6,9 @@
 - Internet access is needed for the first dependency installation.
 - ToolMesh's dashboard binds to `127.0.0.1` and opens in a local browser.
 
-The direct runtime dependencies are pinned in `requirements.txt`. Those pins constrain the direct packages; a fully hashed, transitive lock file is not yet provided.
+Package installs use the dependency ranges in `pyproject.toml`. The Windows
+launcher uses exact direct-dependency pins from `requirements.txt`; neither
+file is a fully hashed, transitive lock file.
 
 ## Windows
 
@@ -16,8 +18,8 @@ The direct runtime dependencies are pinned in `requirements.txt`. Those pins con
    ```powershell
    cd C:\ToolMesh
    py -3 -m venv .venv
-   .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-   .\.venv\Scripts\python.exe run_toolmesh.py
+   .\.venv\Scripts\python.exe -m pip install -e .
+   .\.venv\Scripts\toolmesh.exe serve
    ```
 
 3. ToolMesh opens the dashboard automatically. If port 8420 is busy, it chooses the next available port and prints the exact URL; open that URL if the browser did not open.
@@ -32,8 +34,8 @@ From the project directory:
 
 ```sh
 python3 -m venv .venv
-.venv/bin/python -m pip install -r requirements.txt
-sh start_toolmesh.sh
+.venv/bin/python -m pip install -e .
+.venv/bin/toolmesh serve
 ```
 
 For a terminal-only launch, use `.venv/bin/python run_toolmesh.py --no-browser`. Stop with Ctrl+C.
@@ -57,12 +59,16 @@ $env:TOOLMESH_DATA = 'D:\ToolMeshData'
 TOOLMESH_DATA="$HOME/.local/share/toolmesh" .venv/bin/python run_toolmesh.py --no-browser
 ```
 
+The Windows and macOS/Linux launch scripts remain available when you prefer
+not to install the console command. For development tools, install the
+optional extras with `python -m pip install -e ".[dev]"`.
+
 The SQLite database contains server configuration and may contain credentials in plain text. Protect the directory with operating-system permissions and backups; see [architecture and security](architecture-and-security.md).
 
 ## Verify the install
 
 ```powershell
-.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+.\.venv\Scripts\python.exe -m pytest -q
 .\.venv\Scripts\python.exe tests\smoke_test.py
 ```
 

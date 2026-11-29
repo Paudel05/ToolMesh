@@ -51,7 +51,7 @@ ToolMesh is a local, single-user Python web app. `run_toolmesh.py` launches Uvic
 - [x] Add focused tests and documentation; run all tests; commit (if Git is available).
 
 ### Phase 6 — CI integration
-- [x] Add a reusable GitHub Action that installs runtime dependencies, tests an MCP server, uploads an HTML report, and posts a score summary.
+- [x] Add a reusable GitHub Action that installs ToolMesh, tests an MCP server, uploads an HTML report, and posts a score summary.
 - [x] Add `examples/github-workflow.yml` and CI documentation.
 - [x] Add focused tests; run all tests; commit (if Git is available). Phase 9 will switch the action from the source checkout to the installable package.
 
@@ -68,11 +68,11 @@ ToolMesh is a local, single-user Python web app. `run_toolmesh.py` launches Uvic
 - [x] Add focused tests and documentation; run all tests; commit (if Git is available).
 
 ### Phase 9 — Packaging & docs
-- [ ] Add `pyproject.toml`, editable installation, `toolmesh` command, dependency ranges, and version `0.2.0`.
-- [ ] Update README with quickstarts, CLI/CI usage, checks, troubleshooting, and screenshot placeholders.
-- [ ] Add changelog, MIT license, and contributing guide.
-- [ ] Configure Ruff and pass lint.
-- [ ] Add focused tests and documentation; run all tests; commit (if Git is available).
+- [x] Add `pyproject.toml`, editable installation, `toolmesh` command, dependency ranges, and version `0.2.0`.
+- [x] Update README with Windows/macOS/Linux quickstarts, CLI/CI usage, checks, troubleshooting, and screenshot placeholders.
+- [x] Add changelog, MIT license, and contributing guide.
+- [x] Configure Ruff and pass lint.
+- [x] Add focused verification and documentation; run all tests; commit (if Git is available).
 
 ### Phase 10 — Final QA
 - [ ] Run the full test suite and end-to-end demo checks over stdio and HTTP; create an HTTP demo if needed.
@@ -103,10 +103,12 @@ ToolMesh is a local, single-user Python web app. `run_toolmesh.py` launches Uvic
 - Phase 5 committed as `8b20725` (`phase 5: add CI-ready command line interface`).
 - Phase 6 added a composite GitHub Action with stdio/HTTP/SSE/config targets, safe-by-default execution consent, optional score/baseline gates, JSON-to-self-contained-HTML report generation, artifact upload, GitHub step summary, and score/verdict outputs. Added a reusable workflow example and `docs/github-action.md`.
 - Phase 6 validation: full suite — 73 passed, 23 subtests passed; smoke test — passed; action YAML and example workflow parsed successfully; `compileall`, `pip check`, and `git diff --check` — passed. A local end-to-end simulation ran the CLI against the demo and verified the helper created HTML, a 50/100 score summary, and GitHub outputs. Pylance reported no diagnostics in the new Python modules.
-- Skipped: a hosted GitHub Actions run was not possible because this workspace has no configured Git remote. The action currently installs runtime dependencies and imports ToolMesh from the checked-out source; Phase 9 will change the install step to use the packaged project.
+- Skipped: a hosted GitHub Actions run was not possible because this workspace has no configured Git remote. Phase 9 changes the action to install the checked-out project.
 - Phase 6 committed as `3417e0c` (`phase 6: add GitHub Actions integration`).
 - Phase 7 added a downloadable SVG badge at `/api/servers/{id}/badge.svg`, generated from the latest completed score (or “not tested”), and a server-page badge download. The Reports page now filters its latest 100 completed runs by server, verdict, and date; existing per-run HTML and sanitized JSON downloads remain available.
 - Phase 7 validation: full suite — 74 passed, 23 subtests passed; smoke test — passed; `compileall`, `pip check`, and `git diff --check` — passed. Browser-tested the server/verdict/date filters on representative runs and confirmed the server detail exposes the badge download. The badge endpoint test covered untested and 92/100 states and unknown-server handling.
 - Phase 7 committed as `6b19b3d` (`phase 7: add report filters and SVG badges`).
 - Phase 8 added detection and preview/import APIs plus a Servers-page workflow for Claude Desktop, Cursor, and VS Code JSON configs. Standard OS config locations are enumerated, invalid entries are reported individually, manual files are limited to 2 MB, and profiles are saved only after explicit selection. Preview hides environment/header values.
 - Phase 8 validation: full suite — 82 passed, 23 subtests passed; smoke test — passed; `compileall`, `pip check`, and `git diff --check` — passed. Browser-tested manual upload → preview (credential value not displayed) → confirmation and verified the profile appeared in the local server list. Windows/macOS/Linux path construction is unit-tested with simulated platform inputs; macOS/Linux filesystem detection was not exercised on this Windows host.
+- Phase 9 adds setuptools packaging for version 0.2.0, editable installation and the `toolmesh` console command, dependency ranges, packaged dashboard assets, Ruff configuration, project metadata, MIT license, changelog, contribution guide, and updated README/installation/Action documentation. The composite Action now installs the checked-out package.
+- Phase 9 validation: `pip install -e ".[dev]"` succeeded; installed CLI help and package/module versions reported 0.2.0; a built wheel contained the CLI, launcher module, and all dashboard assets; Ruff passed; full suite — 82 passed, 23 subtests passed; smoke test — `ALL CHECKS PASSED`; compileall, pip check, and `git diff --check` passed. Ruff identified two pre-existing ambiguous variable names in `engine.py`, renamed without behavior changes.

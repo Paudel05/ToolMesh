@@ -3,6 +3,8 @@
 .pytest_cache/
 *.pyc
 data/
+build/
 *.db
 *.sqlite
 *.sqlite3
+*.egg-info/
