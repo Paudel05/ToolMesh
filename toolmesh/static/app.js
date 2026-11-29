@@ -25,7 +25,7 @@ const MODES = [
   ["all", "All tools", "Run every eligible tool; unsafe tools still require explicit opt-in."],
 ];
 const TRANSPORTS = { stdio: "stdio", http: "Streamable HTTP", sse: "Legacy SSE" };
-const state = { servers: [], runs: [], meta: null, poll: null, editing: null };
+const state = { servers: [], runs: [], meta: null, poll: null, editing: null, importPreview: [] };
 
 async function api(path, opts = {}) {
   const res = await fetch(path, { headers: { "Content-Type": "application/json" }, ...opts });
@@ -133,14 +133,16 @@ function recentRuns(runs) {
 function viewServers() {
     state.currentServer = null;
     $("#main").innerHTML = `<div class="head"><div style="flex:1"><h1>Servers</h1><p class="note">Your configured MCP endpoints. Sample servers are marked.</p></div>
-      <button class="btn primary" id="e-add">Add server</button></div>
+      <div class="row"><button class="btn" id="e-import">Import configs</button><button class="btn primary" id="e-add">Add server</button></div></div>
       ${state.servers.length ? `<label class="field search">Search servers<input id="server-search" type="search" placeholder="Filter by name or transport"></label>
         <div class="server-grid" id="server-grid"></div>` :
         `<section class="panel empty-state"><h2>No servers configured</h2><p>Add an MCP server connection to begin testing.</p>
-          <button class="btn primary" id="e-add-empty">Add your first server</button>
+          <div class="row"><button class="btn primary" id="e-add-empty">Add your first server</button><button class="btn" id="e-import-empty">Import configs</button></div>
           ${state.meta?.demo_server ? `<button class="btn" id="e-demo">Add optional sample server</button>` : ""}</section>`}`;
     $("#e-add").onclick = () => openServerDialog();
+    $("#e-import").onclick = viewImportConfigs;
     $("#e-add-empty") && ($("#e-add-empty").onclick = () => openServerDialog());
+    $("#e-import-empty") && ($("#e-import-empty").onclick = viewImportConfigs);
     $("#e-demo") && ($("#e-demo").onclick = addDemo);
     const search = $("#server-search");
     if (search) {
@@ -157,6 +159,117 @@ function viewServers() {
       search.addEventListener("input", render);
       render();
     }
+}
+
+function viewImportConfigs() {
+  state.currentServer = null;
+  state.importPreview = [];
+  $("#main").innerHTML = `<div class="head"><div style="flex:1"><h1>Import MCP server configs</h1>
+    <p class="note">Find local Claude Desktop, Cursor, and VS Code configs, or upload a JSON config. Nothing is saved until you review and confirm.</p></div>
+    <a class="btn" href="#/servers">Back to servers</a></div>
+    <section class="panel">
+      <div class="row"><button class="btn primary" id="import-detect">Find local config files</button>
+        <span class="note">Only standard config locations are checked; no files are uploaded to an external service.</span></div>
+      <label class="field" style="max-width:420px;margin-top:16px">Client format for manual upload
+        <select id="import-client"><option value="auto">Auto-detect</option><option value="claude">Claude Desktop</option>
+          <option value="cursor">Cursor</option><option value="vscode">VS Code</option></select></label>
+      <label class="field" style="max-width:420px">Upload a JSON config file
+        <input id="import-file" type="file" accept=".json,application/json"></label>
+      <p class="note">Maximum file size: 2 MB. Secret values are hidden in the preview and are stored locally only after import.</p>
+      <p id="import-status" class="form-error" role="status"></p>
+    </section>
+    <div id="import-preview"></div>`;
+  $("#import-detect").onclick = async () => {
+    const button = $("#import-detect");
+    const status = $("#import-status");
+    button.disabled = true;
+    status.textContent = "Checking standard local config paths…";
+    try {
+      const response = await api("/api/import-configs/detect");
+      renderImportPreview(response.files || []);
+      status.textContent = response.files?.length ? "" : "No supported config files found in standard locations.";
+    } catch (error) {
+      status.textContent = error.message;
+    } finally {
+      button.disabled = false;
+    }
+  };
+  $("#import-file").onchange = async (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    const status = $("#import-status");
+    if (file.size > 2 * 1024 * 1024) {
+      status.textContent = "Config file exceeds the 2 MB limit.";
+      return;
+    }
+    status.textContent = "Reading config for preview…";
+    try {
+      const document = JSON.parse((await file.text()).replace(/^\uFEFF/, ""));
+      const response = await api("/api/import-configs/preview", {
+        method: "POST",
+        body: JSON.stringify({ client: $("#import-client").value, document, source: file.name }),
+      });
+      renderImportPreview([response]);
+      status.textContent = "";
+    } catch (error) {
+      status.textContent = error.message;
+    }
+  };
+}
+
+function renderImportPreview(files) {
+  state.importPreview = files.flatMap((file) => (file.servers || []).map((server) => ({
+    source: file.source || "Uploaded file",
+    client: file.client || "unknown",
+    server,
+  })));
+  const issues = files.flatMap((file) => (file.issues || []).map((issue) =>
+    `<li><b>${esc(file.source || file.client || "Config")}</b> · ${esc(issue.name)}: ${esc(issue.message)}</li>`
+  ));
+  const entries = state.importPreview.map((entry, index) => {
+    const server = entry.server;
+    const envCount = Object.keys(server.env || {}).length;
+    const headerCount = Object.keys(server.headers || {}).length;
+    return `<label class="import-entry"><input type="checkbox" data-import-entry="${index}" checked>
+      <span><b>${esc(server.name)}</b><small>${esc(entry.client)} · ${esc(TRANSPORTS[server.transport] || server.transport)}
+      · ${envCount} environment variable${envCount === 1 ? "" : "s"} · ${headerCount} custom header${headerCount === 1 ? "" : "s"}; values hidden</small>
+      <small>Source: ${esc(entry.source)}</small></span></label>`;
+  }).join("");
+  $("#import-preview").innerHTML = `${issues.length ? `<section class="panel import-issues"><h2>Skipped entries</h2><ul>${issues.join("")}</ul></section>` : ""}
+    ${entries ? `<section class="panel"><div class="ph"><h2>Preview (${state.importPreview.length})</h2>
+      <button class="btn primary" id="import-save">Import selected</button></div>
+      <div class="import-entries">${entries}</div></section>` : (issues.length ? "" : `<section class="panel"><p class="note">No server entries found in the selected config.</p></section>`)}`;
+  const saveButton = $("#import-save");
+  if (saveButton) saveButton.onclick = saveImportedConfigs;
+}
+
+async function saveImportedConfigs() {
+  const selected = [...$("#import-preview").querySelectorAll("[data-import-entry]:checked")]
+    .map((checkbox) => state.importPreview[Number(checkbox.dataset.importEntry)]?.server)
+    .filter(Boolean);
+  const status = $("#import-status");
+  if (!selected.length) {
+    status.textContent = "Select at least one server to import.";
+    return;
+  }
+  const button = $("#import-save");
+  button.disabled = true;
+  status.textContent = "Importing selected server profiles…";
+  try {
+    const response = await api("/api/import-configs/import", {
+      method: "POST",
+      body: JSON.stringify({ servers: selected }),
+    });
+    await loadServers();
+    state.importPreview = [];
+    $("#import-preview").innerHTML = `<section class="panel"><p class="note">${response.servers.length} server profile${response.servers.length === 1 ? "" : "s"} imported. Open Servers to review or edit them.</p></section>`;
+    status.textContent = "";
+  } catch (error) {
+    status.textContent = error.message;
+  } finally {
+    const currentButton = $("#import-save");
+    if (currentButton) currentButton.disabled = false;
+  }
 }
 
 function viewRunList(reportsOnly) {
@@ -240,6 +353,7 @@ function viewHelp() {
     $("#main").innerHTML = `<div class="head"><div><h1>Documentation / Help</h1><p class="note">Practical setup and safety guidance for local MCP testing.</p></div></div>
       <section class="panel"><h2>Connect a server</h2><ol>
         <li>Select <b>Add server</b> and choose stdio, Streamable HTTP, or legacy SSE.</li>
+        <li>Use <b>Servers → Import configs</b> to preview local Claude Desktop, Cursor, or VS Code server entries before importing.</li>
         <li>For stdio, provide the executable, one argument per line, optional working directory, and only the environment variables the server needs.</li>
         <li>For HTTP or legacy SSE, provide the MCP endpoint URL, optional authentication, and any required headers. Prefer HTTPS for remote hosts.</li>
         <li>Save the profile, open it from the server list, and start with <b>Discovery only</b> if you do not want any tools called.</li>

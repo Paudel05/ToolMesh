@@ -62,10 +62,10 @@ ToolMesh is a local, single-user Python web app. `run_toolmesh.py` launches Uvic
 - [x] Add focused tests and documentation; run all tests; commit (if Git is available).
 
 ### Phase 8 — Import from MCP client configs
-- [ ] Import Claude Desktop, Cursor, and VS Code server configurations.
-- [ ] Auto-detect Windows/macOS/Linux default paths and support manual file upload.
-- [ ] Show an import preview before saving.
-- [ ] Add focused tests and documentation; run all tests; commit (if Git is available).
+- [x] Import Claude Desktop, Cursor, and VS Code server configurations.
+- [x] Auto-detect Windows/macOS/Linux default paths and support manual file upload.
+- [x] Show an import preview before saving.
+- [x] Add focused tests and documentation; run all tests; commit (if Git is available).
 
 ### Phase 9 — Packaging & docs
 - [ ] Add `pyproject.toml`, editable installation, `toolmesh` command, dependency ranges, and version `0.2.0`.
@@ -107,3 +107,6 @@ ToolMesh is a local, single-user Python web app. `run_toolmesh.py` launches Uvic
 - Phase 6 committed as `3417e0c` (`phase 6: add GitHub Actions integration`).
 - Phase 7 added a downloadable SVG badge at `/api/servers/{id}/badge.svg`, generated from the latest completed score (or “not tested”), and a server-page badge download. The Reports page now filters its latest 100 completed runs by server, verdict, and date; existing per-run HTML and sanitized JSON downloads remain available.
 - Phase 7 validation: full suite — 74 passed, 23 subtests passed; smoke test — passed; `compileall`, `pip check`, and `git diff --check` — passed. Browser-tested the server/verdict/date filters on representative runs and confirmed the server detail exposes the badge download. The badge endpoint test covered untested and 92/100 states and unknown-server handling.
+- Phase 7 committed as `6b19b3d` (`phase 7: add report filters and SVG badges`).
+- Phase 8 added detection and preview/import APIs plus a Servers-page workflow for Claude Desktop, Cursor, and VS Code JSON configs. Standard OS config locations are enumerated, invalid entries are reported individually, manual files are limited to 2 MB, and profiles are saved only after explicit selection. Preview hides environment/header values.
+- Phase 8 validation: full suite — 82 passed, 23 subtests passed; smoke test — passed; `compileall`, `pip check`, and `git diff --check` — passed. Browser-tested manual upload → preview (credential value not displayed) → confirmation and verified the profile appeared in the local server list. Windows/macOS/Linux path construction is unit-tested with simulated platform inputs; macOS/Linux filesystem detection was not exercised on this Windows host.

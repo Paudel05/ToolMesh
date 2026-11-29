@@ -101,6 +101,11 @@ main { padding: 28px clamp(16px, 3vw, 40px) 60px; min-width: 0; outline: none; }
 .server-card .dot { flex: 0 0 10px; }
 .server-card .server-result { color: var(--mute); white-space: nowrap; font-size: 13px; }
 .report-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; max-width: 1000px; }
+.import-entry { display: flex; align-items: flex-start; gap: 10px; padding: 12px 20px; border-top: 1px solid var(--line); cursor: pointer; }
+.import-entry input { margin-top: 4px; }
+.import-entry small { display: block; margin-top: 3px; overflow-wrap: anywhere; }
+.import-issues { border-color: var(--warn); }
+.import-issues ul { margin: 0; padding-left: 20px; }
 .search { max-width: 420px; }
 .empty-state { text-align: left; }
 .empty-state p { color: var(--mute); }

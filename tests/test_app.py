@@ -123,6 +123,61 @@ class ToolMeshAppTests(unittest.TestCase):
         self.assertIn("#1f8a5b", response.text)
         self.assertEqual(self.client.get("/api/servers/missing/badge.svg").status_code, 404)
 
+    def test_config_import_requires_preview_and_saves_confirmed_profiles(self):
+        preview = self.client.post("/api/import-configs/preview", json={
+            "client": "claude",
+            "source": "claude_desktop_config.json",
+            "document": {
+                "mcpServers": {
+                    "Imported local": {
+                        "command": sys.executable,
+                        "args": [str(ROOT / "examples" / "demo_server.py")],
+                        "env": {"DEMO_API_KEY": "imported-secret"},
+                    },
+                },
+            },
+        })
+
+        self.assertEqual(preview.status_code, 200)
+        candidate = preview.json()["servers"][0]
+        self.assertEqual(candidate["transport"], "stdio")
+        self.assertEqual(candidate["env"]["DEMO_API_KEY"], "imported-secret")
+        self.assertEqual(self.app_module.db.list_servers(), [])
+
+        imported = self.client.post("/api/import-configs/import", json={"servers": [candidate]})
+
+        self.assertEqual(imported.status_code, 201)
+        self.assertEqual(imported.json()["servers"][0]["name"], "Imported local")
+        self.assertEqual(imported.json()["servers"][0]["env"]["DEMO_API_KEY"], "********")
+        self.assertEqual(
+            self.app_module.db.get_server(imported.json()["servers"][0]["id"])["env"]["DEMO_API_KEY"],
+            "imported-secret",
+        )
+
+    def test_config_import_detect_endpoint_reads_known_files(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "mcp.json"
+            path.write_text(
+                '{"mcpServers":{"Detected":{"command":"python"}}}',
+                encoding="utf-8",
+            )
+            with patch("toolmesh.app.existing_config_paths", return_value=[("cursor", path)]):
+                response = self.client.get("/api/import-configs/detect")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["files"][0]["servers"][0]["name"], "Detected")
+
+    def test_config_import_rejects_malformed_profiles_without_saving_any(self):
+        response = self.client.post("/api/import-configs/import", json={
+            "servers": [
+                {"name": "Valid", "transport": "stdio", "command": "python"},
+                {"name": "Invalid", "transport": "http"},
+            ],
+        })
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(self.app_module.db.list_servers(), [])
+
     def test_demo_profile_repairs_missing_key_on_existing_configuration(self):
         existing = self.app_module.db.save_server(self._demo_server_data({}))
 

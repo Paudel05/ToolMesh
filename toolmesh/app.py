@@ -33,6 +33,7 @@ from .diagnostics import (
     redact_sensitive_fields,
 )
 from .engine import DEFAULT_OPTIONS, SDK_VERSION, run_suite
+from .importers import MAX_CONFIG_BYTES, existing_config_paths, parse_config_document, read_config_file
 from .report import report_html, report_json
 
 ROOT = Path(__file__).resolve().parent
@@ -269,6 +270,19 @@ async def request_json_object(request: Request) -> tuple[dict, str | None]:
     return body, None
 
 
+async def limited_request_json_object(request: Request) -> tuple[dict, str | None]:
+    raw = await request.body()
+    if len(raw) > MAX_CONFIG_BYTES:
+        return {}, f"Request exceeds the {MAX_CONFIG_BYTES // 1024 // 1024} MB limit"
+    try:
+        body = json.loads(raw)
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        return {}, "Request body must be valid JSON"
+    if not isinstance(body, dict):
+        return {}, "Request body must be a JSON object"
+    return body, None
+
+
 def bounded_number(value, name: str, default: int | float, lower: int, upper: int, integer: bool = False):
     if value is None:
         value = default
@@ -335,6 +349,56 @@ async def servers_create(request: Request):
     if msg:
         return err(msg)
     return JSONResponse(public_server(db.save_server(data)), status_code=201)
+
+
+async def import_configs_detect(_request: Request) -> JSONResponse:
+    """Preview recognized MCP client configuration files at standard local paths."""
+    files = []
+    for client, path in existing_config_paths():
+        try:
+            parsed = read_config_file(path, client)
+            files.append({"source": str(path), **parsed})
+        except ValueError as error:
+            files.append({
+                "source": str(path),
+                "client": client,
+                "servers": [],
+                "issues": [{"name": "Config file", "message": str(error)}],
+            })
+    return JSONResponse({"files": files})
+
+
+async def import_configs_preview(request: Request) -> JSONResponse:
+    """Normalize an uploaded client config for review without persisting it."""
+    body, message = await limited_request_json_object(request)
+    if message:
+        return err(message, 413 if "exceeds" in message else 400)
+    try:
+        preview = parse_config_document(body.get("document"), body.get("client", "auto"))
+    except ValueError as error:
+        return err(str(error))
+    source = body.get("source")
+    return JSONResponse({"source": source if isinstance(source, str) else "Uploaded file", **preview})
+
+
+async def import_configs_save(request: Request) -> JSONResponse:
+    """Validate and save server profiles explicitly selected from an import preview."""
+    body, message = await limited_request_json_object(request)
+    if message:
+        return err(message, 413 if "exceeds" in message else 400)
+    entries = body.get("servers")
+    if not isinstance(entries, list) or not entries or len(entries) > 100:
+        return err("Select between 1 and 100 valid server entries to import")
+    normalized = []
+    for index, entry in enumerate(entries, start=1):
+        if not isinstance(entry, dict):
+            return err(f"Imported server {index} must be an object")
+        data, validation_error = validate_server_payload(entry)
+        if validation_error:
+            return err(f"Imported server {index}: {validation_error}")
+        normalized.append(data)
+    saved = [public_server(db.save_server(server)) for server in normalized]
+    return JSONResponse({"servers": saved}, status_code=201)
 
 
 async def test_connection(request: Request):
@@ -604,7 +668,8 @@ def compatibility_badge_svg(score: int | None) -> str:
     )
 
 
-async def server_badge(request: Request):
+async def server_badge(request: Request) -> Response:
+    """Download a badge showing the server's latest completed compatibility score."""
     sid = request.path_params["sid"]
     server = db.get_server(sid)
     if not server:
@@ -654,6 +719,9 @@ def create_app() -> Starlette:
         Route("/api/meta", meta),
         Route("/api/servers", servers_list, methods=["GET"]),
         Route("/api/servers", servers_create, methods=["POST"]),
+        Route("/api/import-configs/detect", import_configs_detect, methods=["GET"]),
+        Route("/api/import-configs/preview", import_configs_preview, methods=["POST"]),
+        Route("/api/import-configs/import", import_configs_save, methods=["POST"]),
         Route("/api/test-connection", test_connection, methods=["POST"]),
         Route("/api/runs", runs_list, methods=["GET"]),
         Route("/api/servers/demo", servers_demo, methods=["POST"]),
