@@ -39,9 +39,10 @@ ToolMesh is a local, single-user Python web app. `run_toolmesh.py` launches Uvic
 - [x] Commit Phase 3 after verification.
 
 ### Phase 4 — Regression comparison
-- [ ] Compare two runs of the same server for tool additions/removals/changes, schema changes, newly failing checks, and latency changes.
-- [ ] Add a “Compare with previous run” view and visually highlight regressions.
-- [ ] Add focused tests and documentation; run all tests; commit (if Git is available).
+- [x] Compare two completed runs of the same server for tool additions/removals/metadata changes, schema changes, newly failing checks, check coverage/status changes, and significant latency changes.
+- [x] Show previous-run comparisons and manual run selection; visually flag newly failing checks and breaking tool/schema changes.
+- [x] Add focused tests and documentation; run all tests and the end-to-end stdio smoke test.
+- [x] Commit Phase 4 after verification.
 
 ### Phase 5 — CLI
 - [ ] Add `toolmesh serve` and `toolmesh test` for stdio, URL, and config targets.
@@ -95,3 +96,5 @@ ToolMesh is a local, single-user Python web app. `run_toolmesh.py` launches Uvic
 - Phase 3 validation: `python -m pytest -q` — 57 passed, 18 subtests passed; `python tests/smoke_test.py` — passed across healthy, auth-error, stdout-pollution, and configuration-error cases; `python -m compileall -q toolmesh examples tests run_toolmesh.py` — passed; `python -m pip check` — passed. Pylance reported no errors in changed Python modules.
 - Browser verification: opened the local dashboard, confirmed unsafe consent is hidden under default safe mode, opted into the bundled no-op destructive demo tool, ran the full demo suite, and confirmed the weighted 66/100 score, startup time, p50/p95 latency, and check details rendered.
 - Skipped: standalone `node --check` was unavailable because Node.js is not installed. The dashboard's JavaScript did execute in the integrated browser during the end-to-end run.
+- Phase 4 hardened same-server comparison API validation, reports newly failing checks as regressions, exposes check coverage/status changes and tool metadata/schema-contract changes, and displays those changes in the dashboard and HTML report.
+- Phase 4 validation: `python -m pytest -q` — 63 passed, 18 subtests passed; `python tests/smoke_test.py` — passed; `python -m compileall -q toolmesh examples tests run_toolmesh.py` — passed; `python -m pip check` — passed. Browser verification ran the bundled server twice and confirmed the selected-run comparison UI rendered “NO REGRESSIONS” for unchanged runs.

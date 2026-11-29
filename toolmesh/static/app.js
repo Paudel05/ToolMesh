@@ -567,6 +567,11 @@ function checksPanel(checks) {
 function comparisonPanel(c, title) {
   const d = (c.score_after ?? 0) - (c.score_before ?? 0);
   const rows = (arr, f) => arr.length ? `<ul class="plain">${arr.map(f).join("")}</ul>` : `<p class="note" style="margin:4px 0">None</p>`;
+  const checkChanges = [
+    ...(c.changed || []).map((x) => `Changed <b>${esc(x.name)}</b> ${x.target ? `<code>${esc(x.target)}</code>` : ""}: ${esc(x.before)} → ${esc(x.after)}`),
+    ...(c.new_checks || []).map((x) => `Added <b>${esc(x.name)}</b> ${x.target ? `<code>${esc(x.target)}</code>` : ""}: ${esc(x.after)}`),
+    ...(c.removed_checks || []).map((x) => `Removed <b>${esc(x.name)}</b> ${x.target ? `<code>${esc(x.target)}</code>` : ""}: was ${esc(x.before)}`),
+  ];
   return `<section class="panel"><div class="row"><h2 style="margin:0">${esc(title)}</h2><span class="spacer"></span>
       ${c.has_regressions ? `<span class="st fail" style="width:auto;padding:2px 8px">REGRESSIONS</span>` : `<span class="st pass" style="width:auto;padding:2px 8px">NO REGRESSIONS</span>`}</div>
     <p class="note">Compared with run from ${esc(fmtDate(c.base_started_at))}. Score ${esc(c.score_before)} → ${esc(c.score_after)}
@@ -574,9 +579,15 @@ function comparisonPanel(c, title) {
     <div class="cmpgrid">
       <div><h3>Regressions (${c.regressions.length})</h3>${rows(c.regressions, (x) => `<li><b>${esc(x.name)}</b> ${x.target ? `<code>${esc(x.target)}</code>` : ""} ${esc(x.before)} → <b style="color:var(--fail)">${esc(x.after)}</b><div class="note">${esc(x.message)}</div></li>`)}</div>
       <div><h3>Fixed (${c.fixes.length})</h3>${rows(c.fixes, (x) => `<li><b>${esc(x.name)}</b> ${x.target ? `<code>${esc(x.target)}</code>` : ""} ${esc(x.before)} → <b style="color:var(--pass)">${esc(x.after)}</b></li>`)}</div>
+      <div><h3>Check coverage and status</h3>${rows(checkChanges, (x) => `<li>${x}</li>`)}</div>
       <div><h3>Tool surface</h3>
         ${rows([...c.tools_added.map((t) => `Added <code>${esc(t)}</code>`), ...c.tools_removed.map((t) => `<b style="color:var(--fail)">Removed</b> <code>${esc(t)}</code>`),
-          ...c.schema_changed.map((s) => `Schema of <code>${esc(s.tool)}</code> changed${s.breaking ? ' <b style="color:var(--fail)">(breaking)</b>' : ""}${s.params_added.length ? `, added ${esc(s.params_added.join(", "))}` : ""}${s.params_removed.length ? `, removed ${esc(s.params_removed.join(", "))}` : ""}${s.newly_required.length ? `, now required ${esc(s.newly_required.join(", "))}` : ""}`)], (x) => `<li>${x}</li>`)}
+          ...(c.tools_changed || []).map((t) => `<code>${esc(t.tool)}</code> ${[
+            t.description_changed ? "description changed" : "",
+            t.annotations_changed ? "annotations changed" : "",
+            t.output_schema_changed ? "output schema changed" : "",
+          ].filter(Boolean).join(", ")}`),
+          ...c.schema_changed.map((s) => `Schema of <code>${esc(s.tool)}</code> changed${s.breaking ? ' <b style="color:var(--fail)">(breaking)</b>' : ""}${s.params_added.length ? `, added ${esc(s.params_added.join(", "))}` : ""}${s.params_removed.length ? `, removed ${esc(s.params_removed.join(", "))}` : ""}${s.newly_required.length ? `, now required ${esc(s.newly_required.join(", "))}` : ""}${s.changed_parameters?.length ? `, changed ${esc(s.changed_parameters.join(", "))}` : ""}${s.input_root_changed ? ", input constraints changed" : ""}${s.output_schema_changed ? ", output contract changed" : ""}`)], (x) => `<li>${x}</li>`)}
         ${c.latency_changes.length ? `<h3 style="margin-top:10px">Latency</h3>${rows(c.latency_changes, (l) => `<li><code>${esc(l.tool)}</code> ${l.before_ms} → <b style="color:${l.slower ? "var(--fail)" : "var(--pass)"}">${l.after_ms} ms</b></li>`)}` : ""}
       </div>
     </div></section>`;

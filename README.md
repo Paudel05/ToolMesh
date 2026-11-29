@@ -91,7 +91,7 @@ The server process starts with **only** the environment variables you configure,
 | Safety-limited checks | safe mode skips destructive-looking names and `destructiveHint` annotations; unsafe tools require All tools mode, safe mode off, and separate consent. Advanced negative-input and repeatability probes also require an exact tool-name allowlist and acknowledgement |
 | Performance | startup time and successful tool-call latency p50/p95 |
 | stdio hygiene | detects non-JSON-RPC output on stdout, a common reason desktop clients drop a server |
-| Regressions | check status changes, tools added or removed, breaking schema changes, latency changes, score delta |
+| Regressions | compare two runs of the same server: new failures, check coverage/status changes, tools added/removed or metadata changes, input/output schema changes, significant latency changes, and score delta |
 
 Failed checks show a specific diagnosis (such as command not found, timeout, handshake failure, invalid JSON-RPC, authentication error, or connection refused), a redacted stderr excerpt when available, and a plain-English fix suggestion. Exported reports continue to omit raw server stderr.
 

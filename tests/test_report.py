@@ -80,6 +80,50 @@ class ReportTests(unittest.TestCase):
         self.assertIn("Severity / weight", report)
         self.assertIn("Startup: 150 ms", report)
 
+    def test_html_report_shows_regression_and_tool_surface_differences(self):
+        run = {
+            "id": "compare-run",
+            "status": "done",
+            "result": {
+                "summary": {"score": 60},
+                "checks": [],
+                "tools": [],
+                "environment": {},
+            },
+        }
+        comparison = {
+            "base_started_at": "2026-01-01T00:00:00+00:00",
+            "score_before": 80,
+            "score_after": 60,
+            "server_version_before": "1.0",
+            "server_version_after": "1.1",
+            "protocol_before": "2025-11-25",
+            "protocol_after": "2025-11-25",
+            "regressions": [{
+                "name": "Tool call", "target": "lookup", "before": "not present",
+                "after": "fail", "message": "Invalid output",
+            }],
+            "fixes": [],
+            "changed": [],
+            "new_checks": [],
+            "removed_checks": [],
+            "tools_added": [],
+            "tools_removed": [],
+            "tools_changed": [{"tool": "lookup", "description_changed": True}],
+            "schema_changed": [{
+                "tool": "lookup", "breaking": True, "params_added": [], "params_removed": [],
+                "newly_required": [], "changed_parameters": ["id"], "output_schema_changed": False,
+            }],
+            "latency_changes": [],
+        }
+
+        report = report_html({"name": "Test server", "transport": "stdio"}, run, comparison)
+
+        self.assertIn("Regression comparison with previous run", report)
+        self.assertIn("Invalid output", report)
+        self.assertIn("description", report)
+        self.assertIn("changed parameters", report)
+
     def test_json_export_omits_secret_values_and_raw_tool_payloads(self):
         server = {
             "id": "server-id",

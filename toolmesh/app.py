@@ -582,8 +582,12 @@ async def run_report(request: Request):
 
 async def compare_runs(request: Request):
     a, b = db.get_run(request.query_params.get("base", "")), db.get_run(request.query_params.get("head", ""))
-    if not a or not b or not a.get("result") or not b.get("result"):
-        return err("Both runs must exist and be complete", 404)
+    if not a or not b:
+        return err("Both runs must exist", 404)
+    if a["status"] != "done" or b["status"] != "done" or not a.get("result") or not b.get("result"):
+        return err("Both runs must be complete", 409)
+    if a["server_id"] != b["server_id"]:
+        return err("Runs must belong to the same server", 400)
     return JSONResponse(compare(a["result"], b["result"]))
 
 

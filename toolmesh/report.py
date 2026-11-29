@@ -152,16 +152,24 @@ def report_html(server: dict, run: dict, comparison: dict | None) -> str:
     if comparison:
         def li(rows, fmt):
             return "".join(f"<li>{fmt(x)}</li>" for x in rows) or "<li>None</li>"
+        check_changes = (
+            [(row, "Changed") for row in comparison.get("changed", [])]
+            + [(row, "Added") for row in comparison.get("new_checks", [])]
+            + [(row, "Removed") for row in comparison.get("removed_checks", [])]
+        )
         cmp_html = f"""
 <h2>Regression comparison with previous run</h2>
 <p>Previous run {e(comparison['base_started_at'])} (score {e(comparison['score_before'])}) &rarr; this run (score {e(comparison['score_after'])}).
 Server version {e(comparison['server_version_before'])} &rarr; {e(comparison['server_version_after'])}.</p>
 <h3>Regressions</h3><ul>{li(comparison['regressions'], lambda x: f"<b>{e(x['name'])}</b> {e(x.get('target') or '')}: {e(x['before'])} &rarr; {e(x['after'])} &mdash; {e(x['message'])}")}</ul>
 <h3>Fixed</h3><ul>{li(comparison['fixes'], lambda x: f"<b>{e(x['name'])}</b> {e(x.get('target') or '')}: {e(x['before'])} &rarr; {e(x['after'])}")}</ul>
+<h3>Check coverage and status</h3><ul>{li(check_changes, lambda row: f"{e(row[1])} <b>{e(row[0]['name'])}</b> {e(row[0].get('target') or '')}: {e(row[0].get('before') or '')}{' &rarr; ' if row[0].get('before') else ''}{e(row[0].get('after') or '')}")}</ul>
 <h3>Tool surface changes</h3><ul>
 <li>Added: {e(', '.join(comparison['tools_added']) or 'none')}</li>
 <li>Removed: {e(', '.join(comparison['tools_removed']) or 'none')}</li>
-{''.join(f"<li>Schema changed: <code>{e(x['tool'])}</code>{' (BREAKING)' if x['breaking'] else ''} added {e(x['params_added'])} removed {e(x['params_removed'])} newly required {e(x['newly_required'])}</li>" for x in comparison['schema_changed'])}
+{''.join(f"<li>Tool changed: <code>{e(x['tool'])}</code>{' description' if x.get('description_changed') else ''}{' annotations' if x.get('annotations_changed') else ''}{' output schema' if x.get('output_schema_changed') else ''}</li>" for x in comparison.get('tools_changed', []))}
+{''.join(f"<li>Schema changed: <code>{e(x['tool'])}</code>{' (BREAKING)' if x['breaking'] else ''} added {e(x['params_added'])} removed {e(x['params_removed'])} newly required {e(x['newly_required'])} changed parameters {e(x.get('changed_parameters', []))}{' output schema changed' if x.get('output_schema_changed') else ''}</li>" for x in comparison['schema_changed'])}
+{''.join(f"<li>Latency: <code>{e(x['tool'])}</code> {e(x['before_ms'])} &rarr; {e(x['after_ms'])} ms {'slower' if x['slower'] else 'faster'}</li>" for x in comparison.get('latency_changes', []))}
 </ul>"""
 
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">

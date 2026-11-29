@@ -474,6 +474,42 @@ class ToolMeshAppTests(unittest.TestCase):
             run = self.app_module.db.get_run(response.json()["id"])
         self.assertNotIn(run["status"], ("queued", "running"))
 
+    def test_compare_api_requires_completed_runs_from_the_same_server(self):
+        first_server = self.app_module.db.save_server({"name": "First", "transport": "stdio"})
+        other_server = self.app_module.db.save_server({"name": "Other", "transport": "stdio"})
+        baseline = {
+            "summary": {"score": 80},
+            "checks": [{"id": "INIT-001", "name": "Handshake", "status": "pass"}],
+            "tools": [],
+            "tool_executions": [],
+        }
+        current = {
+            "summary": {"score": 50},
+            "checks": [
+                {"id": "INIT-001", "name": "Handshake", "status": "pass"},
+                {"id": "EXEC-001", "name": "Tool call", "target": "lookup", "status": "fail"},
+            ],
+            "tools": [],
+            "tool_executions": [],
+        }
+        base_id = self.app_module.db.create_run(first_server["id"], {})
+        head_id = self.app_module.db.create_run(first_server["id"], {})
+        other_id = self.app_module.db.create_run(other_server["id"], {})
+        pending_id = self.app_module.db.create_run(first_server["id"], {})
+        self.app_module.db.finish_run(base_id, baseline)
+        self.app_module.db.finish_run(head_id, current)
+        self.app_module.db.finish_run(other_id, baseline)
+
+        same_server = self.client.get(f"/api/compare?base={base_id}&head={head_id}")
+        cross_server = self.client.get(f"/api/compare?base={base_id}&head={other_id}")
+        incomplete = self.client.get(f"/api/compare?base={base_id}&head={pending_id}")
+
+        self.assertEqual(same_server.status_code, 200)
+        self.assertTrue(same_server.json()["has_regressions"])
+        self.assertEqual(cross_server.status_code, 400)
+        self.assertIn("same server", cross_server.json()["error"])
+        self.assertEqual(incomplete.status_code, 409)
+
     def test_database_connection_closes_after_context_exit(self):
         with self.app_module.db.connect() as connection:
             connection.execute("SELECT 1")
