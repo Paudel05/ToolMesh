@@ -49,7 +49,13 @@ class ReportTests(unittest.TestCase):
                     "failed": 0,
                     "warnings": 0,
                     "skipped": 1,
-                    "score_formula": "(passed + 0.5 * warnings) / (passed + failed + warnings + skipped) * 100",
+                    "score_formula": "(earned check weight / available check weight) * 100; pass=1, warn=0.5, fail/skip=0",
+                    "score_breakdown": {"categories": [{
+                        "category": "Discovery",
+                        "score": 0,
+                        "earned_weight": 0,
+                        "available_weight": 1,
+                    }]},
                 },
                 "checks": [{
                     "id": "RES-001",
@@ -57,7 +63,11 @@ class ReportTests(unittest.TestCase):
                     "name": "resources/list",
                     "status": "skip",
                     "message": "Capability not declared",
+                    "severity": "medium",
+                    "weight": 1,
                 }],
+                "startup_time_ms": 150,
+                "latency_summary": {"count": 1, "p50_ms": 10, "p95_ms": 10},
                 "environment": {},
             },
         }
@@ -66,6 +76,9 @@ class ReportTests(unittest.TestCase):
 
         self.assertIn("Skipped checks count in the denominator and do not earn points.", report)
         self.assertIn("Capability not declared", report)
+        self.assertIn("Weighted score by category", report)
+        self.assertIn("Severity / weight", report)
+        self.assertIn("Startup: 150 ms", report)
 
     def test_json_export_omits_secret_values_and_raw_tool_payloads(self):
         server = {
@@ -100,6 +113,11 @@ class ReportTests(unittest.TestCase):
                     "message": "Call failed",
                     "stderr_excerpt": "private stderr excerpt",
                     "details": {
+                        "arguments": {"secret": "argument-secret"},
+                        "result": {"content": "private customer payload"},
+                        "server_log": "private server log",
+                    },
+                    "evidence": {
                         "arguments": {"secret": "argument-secret"},
                         "result": {"content": "private customer payload"},
                         "server_log": "private server log",

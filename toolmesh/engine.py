@@ -4,14 +4,17 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import platform
+import re
 import shutil
 import sys
 import tempfile
 import time
 import traceback
 from contextlib import AsyncExitStack, asynccontextmanager
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from importlib.metadata import PackageNotFoundError, version as pkg_version
 from typing import Any, Callable
@@ -44,7 +47,11 @@ try:
 except PackageNotFoundError:  # pragma: no cover
     SDK_VERSION = "unknown"
 
-TOOL_NAME_RE = __import__("re").compile(r"^[A-Za-z0-9_.\-]{1,128}$")
+TOOL_NAME_RE = re.compile(r"^[A-Za-z0-9_.\-]{1,128}$")
+UNSAFE_TOOL_NAME_RE = re.compile(
+    r"(?:^|[_\-.]|(?<=[a-z0-9])(?=[A-Z]))(?:delete|remove|drop|send|pay|payment)(?:$|[_\-.]|(?=[A-Z]))",
+    re.I,
+)
 KNOWN_CONTENT_TYPES = {"text", "image", "audio", "resource_link", "resource"}
 
 DEFAULT_OPTIONS = {
@@ -58,7 +65,48 @@ DEFAULT_OPTIONS = {
     "init_timeout": 20.0,
     "call_timeout": 15.0,
     "connect_timeout": 10.0,
+    "safe_mode": True,
+    "unsafe_tool_consent": False,
     "slow_threshold_ms": 5000,
+}
+
+
+@dataclass(frozen=True)
+class CheckDefinition:
+    """Registry metadata for one stable compatibility-check identifier."""
+
+    check_id: str
+    category: str
+    severity: str
+    weight: float
+
+
+_CHECK_CATEGORIES = {
+    "AUTH-001": "Authentication",
+    "CFG-001": "Configuration", "CFG-002": "Configuration", "CFG-003": "Configuration",
+    "CFG-004": "Configuration", "CFG-005": "Configuration", "CFG-010": "Configuration",
+    "CFG-011": "Security",
+    "CONN-001": "Connection", "CONN-002": "Connection", "NET-001": "Connection", "NET-002": "Connection",
+    "ERR-001": "Error handling", "ERR-002": "Error handling", "ERR-003": "Error handling", "ERR-004": "Error handling",
+    "EXEC-001": "Tool execution", "EXEC-002": "Tool execution", "EXEC-999": "Tool execution",
+    "INIT-001": "Handshake", "INIT-002": "Handshake", "INIT-003": "Handshake",
+    "INIT-004": "Handshake", "INIT-005": "Handshake",
+    "PING-001": "Protocol", "STDIO-001": "Protocol", "VER-001": "Protocol",
+    "PROMPT-001": "Discovery", "PROMPT-002": "Discovery", "RES-001": "Discovery", "RES-002": "Discovery",
+    "TOOLS-001": "Discovery", "TOOLS-002": "Discovery",
+    "SCHEMA-000": "Tool schema", "SCHEMA-001": "Tool schema",
+    "STAB-001": "Stability",
+}
+_CRITICAL_CHECKS = {"AUTH-001", "CFG-002", "CFG-010", "CONN-001", "INIT-001", "STDIO-001"}
+_HIGH_CHECKS = {"EXEC-001", "INIT-002", "NET-001", "SCHEMA-000", "SCHEMA-001", "VER-001"}
+CHECK_REGISTRY = {
+    check_id: CheckDefinition(
+        check_id=check_id,
+        category=category,
+        severity="critical" if check_id in _CRITICAL_CHECKS else "high" if check_id in _HIGH_CHECKS else "medium",
+        weight=3.0 if check_id in _CRITICAL_CHECKS else 2.0 if check_id in _HIGH_CHECKS else 1.0,
+    )
+    for check_id, category in _CHECK_CATEGORIES.items()
 }
 
 
@@ -138,6 +186,13 @@ class Recorder:
             target: str | None = None, details: Any = None, hint: str | None = None,
             failure_class: str | None = None, duration_ms: float | None = None,
             diagnostic_category: str | None = None, stderr_excerpt: str = "") -> dict:
+        definition = CHECK_REGISTRY.get(cid)
+        if definition is None:
+            raise ValueError(f"Check '{cid}' is not registered")
+        if definition.category != category:
+            raise ValueError(
+                f"Check '{cid}' is registered under '{definition.category}', not '{category}'"
+            )
         if status == "fail":
             diagnostic_category = diagnostic_category or _failure_category(cid, failure_class, message)
             hint = hint or _failure_hint(diagnostic_category)
@@ -145,6 +200,7 @@ class Recorder:
                 stderr_excerpt = stderr_excerpt or str(details.get("stderr_excerpt") or details.get("server_log") or "")
         c = {"id": cid, "category": category, "name": name, "status": status, "message": message,
              "target": target, "details": details, "hint": hint, "failure_class": failure_class,
+             "evidence": details, "severity": definition.severity, "weight": definition.weight,
              "diagnostic_category": diagnostic_category,
              "stderr_excerpt": stderr_excerpt[-1200:].strip(),
              "duration_ms": round(duration_ms, 1) if duration_ms is not None else None}
@@ -442,13 +498,35 @@ def execution_decision(tool: dict, opts: dict) -> tuple[bool, str]:
     mode = opts.get("execute_mode", "read_only")
     if mode == "none":
         return False, "tool execution disabled for this run"
-    if ann.get("destructiveHint") is True and mode != "all":
-        return False, "annotated destructiveHint=true (enable 'all tools' to run)"
+    unsafe = ann.get("destructiveHint") is True or UNSAFE_TOOL_NAME_RE.search(name) is not None
+    if unsafe and (
+        mode != "all"
+        or opts.get("safe_mode", True)
+        or opts.get("unsafe_tool_consent") is not True
+    ):
+        return False, "potentially destructive tool requires All tools mode, safe mode off, and explicit unsafe-tool consent"
     if mode == "read_only" and ann.get("readOnlyHint") is not True:
         return False, "not annotated readOnlyHint=true (choose 'non-destructive' or 'all tools')"
     if sel is not None and name not in sel:
         return False, "not selected for execution"
     return True, ""
+
+
+def latency_summary(executions: list[dict]) -> dict[str, float | int | None]:
+    """Summarize successful tool-call latencies using nearest-rank percentiles."""
+    values = sorted(
+        float(entry["latency_ms"])
+        for entry in executions
+        if entry.get("status") in ("pass", "warn") and entry.get("latency_ms") is not None
+    )
+    if not values:
+        return {"count": 0, "p50_ms": None, "p95_ms": None}
+
+    def percentile(rank: float) -> float:
+        index = max(0, math.ceil(rank * len(values)) - 1)
+        return round(values[index], 1)
+
+    return {"count": len(values), "p50_ms": percentile(0.5), "p95_ms": percentile(0.95)}
 
 
 # --------------------------------------------------------------------------- main suite
@@ -510,6 +588,7 @@ async def run_suite(cfg: dict, options: dict | None = None, progress: Callable[[
     result["checks"] = rec.checks
     result["finished_at"] = now_iso()
     result["duration_ms"] = round((time.perf_counter() - started) * 1000)
+    result["latency_summary"] = latency_summary(result["tool_executions"])
     result["summary"] = summarize(rec.checks, fatal)
     result["compatibility_statement"] = compatibility_statement(result)
     safe_result = redact(result, secrets)
@@ -539,6 +618,7 @@ async def _main_session(cfg, opts, rec: Recorder, result: dict, stderr: StderrSi
             try:
                 with anyio.fail_after(opts["init_timeout"]):
                     init = await session.initialize()
+                result["startup_time_ms"] = round((time.perf_counter() - t0) * 1000, 1)
             except BaseException as e:
                 state["init_failed"] = True
                 await anyio.sleep(0.5)  # let stderr flush
@@ -549,6 +629,7 @@ async def _main_session(cfg, opts, rec: Recorder, result: dict, stderr: StderrSi
                             hint="stdio servers must write only JSON-RPC to stdout; move logging to stderr.")
                 raise
             await _session_tests(session, init, opts, rec, result, stderr, t1)
+        rec.add("CONN-002", "Connection", "Clean shutdown", "pass", "Client session closed cleanly")
     except BaseException as e:
         if isinstance(e, (KeyboardInterrupt, SystemExit)):
             raise
@@ -685,8 +766,11 @@ def _check_tool_definitions(tools: list[dict], rec: Recorder):
         problems, warnings = [], []
         if not TOOL_NAME_RE.match(n):
             warnings.append("name should be 1-128 chars of A-Z a-z 0-9 _ - . (some clients reject other characters)")
-        if not (tl.get("description") or "").strip():
+        description = (tl.get("description") or "").strip()
+        if not description:
             warnings.append("missing description (models rely on it to choose the tool)")
+        elif len(description) < 20:
+            warnings.append("description is very short; explain the tool's purpose, inputs, and side effects")
         ins = tl.get("inputSchema")
         if not isinstance(ins, dict):
             problems.append("inputSchema missing or not an object")
@@ -1152,7 +1236,35 @@ async def _version_matrix(cfg, opts, rec: Recorder, result, stream_errors):
 def summarize(checks: list[dict], fatal: bool) -> dict:
     counts = {s: sum(1 for c in checks if c["status"] == s) for s in ("pass", "fail", "warn", "skip", "info")}
     scored = counts["pass"] + counts["fail"] + counts["warn"] + counts["skip"]
-    score = round(100 * (counts["pass"] + 0.5 * counts["warn"]) / scored) if scored else 0
+    category_totals: dict[str, dict[str, float | int | str]] = {}
+    earned_weight = 0.0
+    available_weight = 0.0
+    for check in checks:
+        status = check["status"]
+        if status not in ("pass", "fail", "warn", "skip"):
+            continue
+        definition = CHECK_REGISTRY.get(check.get("id"))
+        category = check.get("category") or (definition.category if definition else "Other")
+        weight = float(check.get("weight") or (definition.weight if definition else 1.0))
+        category_row = category_totals.setdefault(category, {
+            "category": category, "passed": 0, "failed": 0, "warnings": 0, "skipped": 0,
+            "earned_weight": 0.0, "available_weight": 0.0,
+        })
+        category_row[{"pass": "passed", "fail": "failed", "warn": "warnings", "skip": "skipped"}[status]] += 1
+        available_weight += weight
+        category_row["available_weight"] += weight
+        earned = weight if status == "pass" else weight * 0.5 if status == "warn" else 0.0
+        earned_weight += earned
+        category_row["earned_weight"] += earned
+    score = round(100 * earned_weight / available_weight) if available_weight else 0
+    breakdown = []
+    for category_row in category_totals.values():
+        row_weight = float(category_row["available_weight"])
+        row_earned = float(category_row["earned_weight"])
+        category_row["score"] = round(100 * row_earned / row_weight) if row_weight else 0
+        category_row["earned_weight"] = round(row_earned, 1)
+        category_row["available_weight"] = round(row_weight, 1)
+        breakdown.append(category_row)
     classes: dict[str, int] = {}
     for c in checks:
         if c["status"] == "fail" and c.get("failure_class"):
@@ -1167,7 +1279,12 @@ def summarize(checks: list[dict], fatal: bool) -> dict:
         verdict = "passed"
     return {"total": len(checks), "passed": counts["pass"], "failed": counts["fail"], "warnings": counts["warn"],
             "skipped": counts["skip"], "scored_checks": scored, "score": 0 if fatal else score,
-            "score_formula": "(passed + 0.5 * warnings) / (passed + failed + warnings + skipped) * 100",
+            "score_formula": "(earned check weight / available check weight) * 100; pass=1, warn=0.5, fail/skip=0",
+            "score_breakdown": {
+                "earned_weight": round(earned_weight, 1),
+                "available_weight": round(available_weight, 1),
+                "categories": breakdown,
+            },
             "verdict": verdict, "failure_classes": classes}
 
 

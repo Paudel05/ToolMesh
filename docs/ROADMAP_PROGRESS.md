@@ -30,12 +30,13 @@ ToolMesh is a local, single-user Python web app. `run_toolmesh.py` launches Uvic
 - [x] Add pytest development requirements, strengthen local-data ignores, add focused tests and docs, run all tests, and commit Phase 2.
 
 ### Phase 3 — Test engine (core value)
-- [ ] Organize checks as separately testable units registered in a check registry, with pass/warn/fail/skip, severity, evidence, and fix suggestions.
-- [ ] Check initialization/version negotiation/server info/capabilities; tool names, schemas, and descriptions; safe schema-generated tool calls; and invalid-argument handling.
-- [ ] Check resources/prompts when declared, pagination, latency statistics/startup time, stdio output hygiene, and graceful shutdown.
-- [ ] Provide a safe-mode toggle that skips likely destructive actions unless explicitly opted in.
-- [ ] Add weighted scoring breakdown in the UI and document checks in `docs/CHECKS.md`.
-- [ ] Add focused tests and documentation; run all tests; commit (if Git is available).
+- [x] Register stable check IDs with pass/warn/fail/skip status, severity, evidence, and fix suggestions; retain modular protocol, schema, discovery, execution, and probe helpers.
+- [x] Check initialization/version negotiation/server info/capabilities; tool names, schemas, and descriptions; schema-generated tool calls; and opt-in invalid-argument handling.
+- [x] Check resources/prompts when declared, pagination, latency percentiles/startup time, stdio output hygiene, and graceful shutdown.
+- [x] Provide a default-on safe-mode toggle that skips destructive-looking names and `destructiveHint` annotations unless explicitly opted in.
+- [x] Add weighted scoring breakdown in the UI and document checks in `docs/CHECKS.md`.
+- [x] Add focused tests and documentation; run all tests and the end-to-end stdio smoke test.
+- [x] Commit Phase 3 after verification.
 
 ### Phase 4 — Regression comparison
 - [ ] Compare two runs of the same server for tool additions/removals/changes, schema changes, newly failing checks, and latency changes.
@@ -90,3 +91,7 @@ ToolMesh is a local, single-user Python web app. `run_toolmesh.py` launches Uvic
 - Phase 2 validation: `python -m pytest -q` — 50 passed, 12 subtests passed; `python tests/smoke_test.py` — passed; `python -m compileall -q toolmesh examples tests run_toolmesh.py` — passed; `python -m pip check` — passed. The added transport tests exercised authenticated Streamable HTTP and legacy SSE against the bundled demo.
 - Ignore rules verified with `git check-ignore` for `.venv`, `__pycache__`, `.pytest_cache`, and `data/toolmesh.db`.
 - Phase 2 committed as `9d2ac01` (`phase 2 transports and configuration`).
+- Phase 3 added registry-backed check severity/evidence/weights, weighted category scoring, a safe-mode opt-out with separate unsafe-tool consent, description-quality warnings, startup and tool latency summaries, and an explicit clean-shutdown result. The dashboard and self-contained HTML report display the score breakdown and performance metrics; `docs/CHECKS.md` documents all current check IDs.
+- Phase 3 validation: `python -m pytest -q` — 57 passed, 18 subtests passed; `python tests/smoke_test.py` — passed across healthy, auth-error, stdout-pollution, and configuration-error cases; `python -m compileall -q toolmesh examples tests run_toolmesh.py` — passed; `python -m pip check` — passed. Pylance reported no errors in changed Python modules.
+- Browser verification: opened the local dashboard, confirmed unsafe consent is hidden under default safe mode, opted into the bundled no-op destructive demo tool, ran the full demo suite, and confirmed the weighted 66/100 score, startup time, p50/p95 latency, and check details rendered.
+- Skipped: standalone `node --check` was unavailable because Node.js is not installed. The dashboard's JavaScript did execute in the integrated browser during the end-to-end run.

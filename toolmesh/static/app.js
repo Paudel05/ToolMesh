@@ -22,7 +22,7 @@ const MODES = [
   ["none", "Discovery only", "Connect, handshake and inspect tools. No tool is called."],
   ["read_only", "Read-only tools", "Call only tools the server marks readOnlyHint=true."],
   ["non_destructive", "Non-destructive tools", "Call every tool except those marked destructiveHint=true."],
-  ["all", "All tools", "Call every tool, including destructive ones. Use only on test servers."],
+  ["all", "All tools", "Run every eligible tool; unsafe tools still require explicit opt-in."],
 ];
 const TRANSPORTS = { stdio: "stdio", http: "Streamable HTTP", sse: "Legacy SSE" };
 const state = { servers: [], runs: [], meta: null, poll: null, editing: null };
@@ -220,7 +220,7 @@ function viewHelp() {
         <li>For HTTP or legacy SSE, provide the MCP endpoint URL, optional authentication, and any required headers. Prefer HTTPS for remote hosts.</li>
         <li>Save the profile, open it from the server list, and start with <b>Discovery only</b> if you do not want any tools called.</li>
       </ol><a class="btn primary" href="#/servers">View servers</a></section>
-      <section class="panel"><h2>Execution safety</h2><p>Tool execution is opt-in. Read-only mode calls only tools annotated as read-only; destructive annotations are skipped unless you explicitly select All tools and consent. Annotations are supplied by the server and are not a security guarantee.</p>
+      <section class="panel"><h2>Execution safety</h2><p>Tool execution is opt-in. Read-only mode calls only tools annotated as read-only. Safe mode also skips tools with destructive-looking names or destructive annotations. Unsafe tools require All tools mode, safe mode turned off, and a separate acknowledgement. Annotations are supplied by the server and are not a security guarantee.</p>
         <p><b>ToolMesh does not sandbox server processes.</b> A stdio server runs with your user permissions. Only connect trusted servers or use a separate VM for untrusted code.</p>
         <p>HTTP and SSE profiles can contact any address reachable from this computer; ToolMesh does not enforce an outbound network allowlist. Verify the endpoint before connecting.</p></section>
       <section class="panel"><h2>Coverage and limitations</h2><p>ToolMesh tests using its reference client and supported MCP Python SDK. It does not certify third-party clients such as Claude Desktop, Cursor, or VS Code.</p>
@@ -275,6 +275,7 @@ function runPanel(s) {
     ? saved.tool_selection.filter((name) => typeof name === "string").join("\n")
     : "";
   const advanced = saved.negative_tests === true || saved.repeat_tests === true;
+  const safeMode = saved.safe_mode !== false;
   return `<section class="panel" aria-labelledby="rt">
     <div class="runbox">
       <div>
@@ -286,6 +287,13 @@ function runPanel(s) {
       <div>
         <label class="field">Custom tool arguments <small>JSON, optional. Unlisted tools get arguments generated from their schema.</small>
           <textarea id="tool-args" rows="4" placeholder='{"lookup_customer": {"customer_id": "cus_123"}}'>${esc(saved.tool_args_text || "")}</textarea></label>
+        <div class="probe-options">
+          <strong>Tool safety</strong>
+          <label class="check-line"><input type="checkbox" id="safe-mode" ${safeMode ? "checked" : ""}> Safe mode · skip destructive-looking tool names and destructive annotations</label>
+          <label class="consent" id="unsafe-tool-consent-box" ${safeMode || mode !== "all" ? "hidden" : ""}><input type="checkbox" id="unsafe-tool-consent" ${saved.unsafe_tool_consent === true ? "checked" : ""}>
+            <span>I accept that unsafe tools may delete, send, or change data. I am testing against an isolated server.</span></label>
+          <p class="note">Unsafe tools run only with All tools mode, safe mode off, and this separate acknowledgement. ToolMesh does not sandbox server processes.</p>
+        </div>
         <div class="probe-options">
           <strong>Advanced probes · off by default</strong>
           <label class="check-line"><input type="checkbox" id="negative-tests" ${saved.negative_tests === true ? "checked" : ""}> Test missing, malformed, and schema-forbidden arguments</label>
@@ -315,18 +323,26 @@ function localStorageSet(k, v) { try { localStorage.setItem(k, v); } catch { /* 
 function wireRunPanel(s) {
   const sync = () => {
     const mode = document.querySelector("input[name=mode]:checked").value;
+    if (mode !== "all") $("#safe-mode").checked = true;
+    if ($("#safe-mode").checked || mode !== "all") $("#unsafe-tool-consent").checked = false;
     $("#consent-box").hidden = mode === "none";
+    $("#unsafe-tool-consent-box").hidden = $("#safe-mode").checked || mode !== "all";
     $("#probe-options").hidden = !$("#negative-tests").checked && !$("#repeat-tests").checked;
   };
   document.querySelectorAll("input[name=mode]").forEach((r) => (r.onchange = sync)); sync();
+  $("#safe-mode").onchange = sync;
   $("#negative-tests").onchange = sync;
   $("#repeat-tests").onchange = sync;
   $("#b-run").onclick = async () => {
     const mode = document.querySelector("input[name=mode]:checked").value;
+    const safeMode = $("#safe-mode").checked;
+    const unsafeToolConsent = $("#unsafe-tool-consent").checked;
     const txt = $("#tool-args").value.trim();
     let toolArgs = {};
     if (txt) { try { toolArgs = JSON.parse(txt); } catch (e) { $("#run-msg").textContent = `Custom tool arguments are not valid JSON: ${e.message}`; return; } }
     if (mode !== "none" && !$("#consent").checked) { $("#run-msg").textContent = "Confirm the tool execution notice, or choose Discovery only."; $("#consent").focus(); return; }
+    if (!safeMode && mode !== "all") { $("#run-msg").textContent = "Safe mode can only be disabled in All tools mode."; return; }
+    if (!safeMode && !unsafeToolConsent) { $("#run-msg").textContent = "Confirm the unsafe tool notice, or turn safe mode back on."; $("#unsafe-tool-consent").focus(); return; }
     const negativeTests = $("#negative-tests").checked;
     const repeatTests = $("#repeat-tests").checked;
     const selectedTools = (negativeTests || repeatTests)
@@ -355,6 +371,8 @@ function wireRunPanel(s) {
       tool_selection: selectedTools.length ? selectedTools : null,
       negative_tests: negativeTests, repeat_tests: repeatTests,
       unsafe_probe_consent: $("#unsafe-probe-consent").checked,
+      safe_mode: safeMode,
+      unsafe_tool_consent: unsafeToolConsent,
       version_matrix: $("#vm").checked,
       call_timeout: +$("#call-timeout").value || s.call_timeout || 15,
       connect_timeout: s.connect_timeout || 10,
@@ -362,6 +380,7 @@ function wireRunPanel(s) {
     localStorageSet(`tm.opts.${s.id}`, JSON.stringify({
       execute_mode: mode, tool_selection: selectedTools, negative_tests: negativeTests,
       repeat_tests: repeatTests, unsafe_probe_consent: body.unsafe_probe_consent,
+      safe_mode: safeMode, unsafe_tool_consent: unsafeToolConsent,
       version_matrix: body.version_matrix, call_timeout: body.call_timeout,
       connect_timeout: body.connect_timeout, init_timeout: body.init_timeout,
     }));
@@ -435,9 +454,10 @@ async function renderRunInto(id, el, run) {
         <div class="big">${s.score}<small>/100</small></div>
         <div><div class="verdict ${esc(s.verdict)}">${esc(VERDICT[s.verdict])}</div>
           <div class="counts"><span><b>${s.passed}</b> passed</span><span><b>${s.failed}</b> failed</span><span><b>${s.warnings}</b> warnings</span><span><b>${s.skipped}</b> skipped</span><span>${(r.duration_ms / 1000).toFixed(1)} s</span></div>
-          <div class="note">Score: (passed + 0.5 × warnings) / (passed + failed + warnings + skipped) × 100. Skipped checks do not earn points.</div>
+          <div class="note">Score: ${esc(s.score_formula)}. Skipped checks do not earn points.</div>
+          ${scoreBreakdown(s.score_breakdown)}
           ${s.verdict === "failed" ? `<div class="note">The score is 0 because the MCP session could not be completed. Use the categorized failure and fix hint below, then run the test again.</div>` : ""}
-          <div class="counts">${si.name ? `<span>${esc(si.name)} ${esc(si.version || "")}</span>` : ""}${r.protocol_version ? `<span>Protocol ${esc(r.protocol_version)}</span>` : ""}<span>${r.tools.length} tools</span></div>
+          <div class="counts">${si.name ? `<span>${esc(si.name)} ${esc(si.version || "")}</span>` : ""}${r.protocol_version ? `<span>Protocol ${esc(r.protocol_version)}</span>` : ""}<span>${r.tools.length} tools</span>${r.startup_time_ms != null ? `<span>Startup ${esc(r.startup_time_ms)} ms</span>` : ""}${r.latency_summary?.count ? `<span>Tool latency p50 ${esc(r.latency_summary.p50_ms)} ms · p95 ${esc(r.latency_summary.p95_ms)} ms</span>` : ""}</div>
         </div>
         <div class="row"><a class="btn primary" href="/api/runs/${run.id}/report.html" download>Download report</a><a class="btn" href="/api/runs/${run.id}/report.json" download>JSON</a></div>
       </div>
@@ -465,9 +485,18 @@ async function renderRunInto(id, el, run) {
 
 function findingRow(c) {
   return `<div class="finding ${c.status}" id="f-${c.anchor}"><span class="st ${c.status}">${c.status.toUpperCase()}</span><div>
-    <div class="ttl">${esc(c.name)}${c.target ? ` <code>${esc(c.target)}</code>` : ""}${c.diagnostic_category ? `<span class="cls">${esc(FAILURE_CATEGORY[c.diagnostic_category] || c.diagnostic_category)}</span>` : c.failure_class ? `<span class="cls">${esc(c.failure_class)}</span>` : ""} <small>${esc(c.id)}</small></div>
+    <div class="ttl">${esc(c.name)}${c.target ? ` <code>${esc(c.target)}</code>` : ""}<span class="cls">${esc(c.severity || "medium")} · weight ${esc(c.weight ?? 1)}</span>${c.diagnostic_category ? `<span class="cls">${esc(FAILURE_CATEGORY[c.diagnostic_category] || c.diagnostic_category)}</span>` : c.failure_class ? `<span class="cls">${esc(c.failure_class)}</span>` : ""} <small>${esc(c.id)}</small></div>
     <div class="msg">${esc(c.message)}</div>${c.hint ? `<div class="hint"><b>How to fix:</b> ${esc(c.hint)}</div>` : ""}
     <details class="stderr-evidence"><summary>Raw stderr excerpt</summary><pre>${esc(c.stderr_excerpt || "(no stderr output was captured)")}</pre></details></div></div>`;
+}
+
+function scoreBreakdown(breakdown) {
+  const categories = breakdown?.categories || [];
+  if (!categories.length) return "";
+  return `<details class="score-breakdown"><summary>Weighted score breakdown</summary><div class="tablewrap"><table>
+    <thead><tr><th>Category</th><th>Score</th><th>Earned weight</th><th>Available weight</th></tr></thead><tbody>
+      ${categories.map((c) => `<tr><td>${esc(c.category)}</td><td>${esc(c.score)}%</td><td>${esc(c.earned_weight)}</td><td>${esc(c.available_weight)}</td></tr>`).join("")}
+    </tbody></table></div></details>`;
 }
 
 function toolsPanel(r) {
@@ -530,7 +559,7 @@ function checksPanel(checks) {
     ${Object.entries(groups).map(([g, cs]) => { const n = (st) => cs.filter((c) => c.status === st).length;
       const open = cs.some((c) => c.status === "fail");
       return `<details class="grp" ${open ? "open" : ""}><summary>${esc(g)}<span class="mini">${n("pass")} pass${n("fail") ? ` · <span style="color:var(--fail)">${n("fail")} fail</span>` : ""}${n("warn") ? ` · ${n("warn")} warn` : ""}${n("skip") ? ` · ${n("skip")} skip` : ""}</span></summary>
-      ${cs.map((c) => `<div class="chk" id="${c.anchor}"><span class="st ${c.status}">${c.status.toUpperCase()}</span><span>${esc(c.name)}${c.target ? ` <code>${esc(c.target)}</code>` : ""}</span><span class="m">${esc(c.message || "")}${c.duration_ms != null ? ` <small>(${c.duration_ms} ms)</small>` : ""}${c.hint && c.status !== "pass" ? `<br><small>${esc(c.hint)}</small>` : ""}</span></div>`).join("")}
+      ${cs.map((c) => `<div class="chk" id="${c.anchor}"><span class="st ${c.status}">${c.status.toUpperCase()}</span><span>${esc(c.name)}${c.target ? ` <code>${esc(c.target)}</code>` : ""}<small class="severity">${esc(c.severity || "medium")} · weight ${esc(c.weight ?? 1)}</small></span><span class="m">${esc(c.message || "")}${c.duration_ms != null ? ` <small>(${c.duration_ms} ms)</small>` : ""}${c.hint && c.status !== "pass" ? `<br><small>${esc(c.hint)}</small>` : ""}${c.evidence != null ? `<details><summary>Evidence</summary><pre>${esc(JSON.stringify(c.evidence, null, 2))}</pre></details>` : ""}</span></div>`).join("")}
       </details>`; }).join("")}
   </section>`;
 }

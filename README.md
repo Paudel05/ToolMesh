@@ -2,7 +2,7 @@
 
 ToolMesh connects to an MCP server with the official MCP Python SDK. It runs protocol, discovery, schema, tool-execution, auth/config and error-handling checks against it. Every run is saved on your computer, so you can compare runs and catch regressions.
 
-ToolMesh is a local developer test harness, not a hosted or multi-user service. Review [installation](docs/installation.md), [client setup](docs/client-compatibility.md), [architecture and security](docs/architecture-and-security.md), the [commercial assessment](docs/commercial-assessment.md), the [verification record](docs/verification.md), and the [release checklist](docs/release-checklist.md) before distributing it.
+ToolMesh is a local developer test harness, not a hosted or multi-user service. Review [installation](docs/installation.md), [client setup](docs/client-compatibility.md), [check catalog](docs/CHECKS.md), [architecture and security](docs/architecture-and-security.md), the [commercial assessment](docs/commercial-assessment.md), the [verification record](docs/verification.md), and the [release checklist](docs/release-checklist.md) before distributing it.
 
 ## Launch on Windows
 
@@ -38,7 +38,7 @@ Run the unit and API regression tests:
 ## First test in 30 seconds
 
 1. On the dashboard, choose **Add optional sample server** (or **Add server** to connect your own).
-2. Choose **All tools**, tick the consent box and select **Run tests**. The bundled demo's destructive tool is a no-op and does not modify data.
+2. Choose **All tools**, turn safe mode off, confirm both consent prompts, and select **Run tests**. The bundled demo's destructive tool is a no-op and does not modify data.
 3. The bundled profile supplies a demo-only `DEMO_API_KEY`; all seven tools should execute successfully with no schema warnings.
    The score remains below 100 while safety-limited invalid-input and repeatability checks are explicitly skipped.
 4. Select **Download report** for a self-contained HTML report, or **JSON** for machine-readable output.
@@ -85,10 +85,11 @@ The server process starts with **only** the environment variables you configure,
 | Handshake | initialize, negotiated protocol revision, serverInfo, declared capabilities, ping |
 | Protocol revisions | one fresh connection each for 2024-11-05, 2025-03-26, 2025-06-18 and 2025-11-25, checking the server negotiates per spec |
 | Discovery | tools/list (with pagination), resources/list + read, prompts/list + get, capability/behaviour consistency |
-| Tool schema | name rules, duplicate names, valid JSON Schema (2020-12) for input and output, `required` vs `properties`, missing descriptions |
+| Tool schema | name rules, duplicate names, valid JSON Schema (2020-12) for input and output, `required` vs `properties`, missing or very short descriptions |
 | Tool execution | real `tools/call` with your arguments or ones generated from the schema. Checks content-block validity, `structuredContent` against `outputSchema`, `isError`, latency and timeouts. Tool failures are classified (AUTH / CONFIG / TOOL_ERROR / PROTOCOL / TIMEOUT), and the root cause is taken from server stderr when the server hides it |
 | Error handling | unknown tool is rejected; missing-required, schema-invalid, and forbidden-extra-argument probes are available as explicit advanced checks |
-| Safety-limited checks | advanced negative-input and repeatability probes are skipped by default; enabling them requires All tools mode, an exact tool-name allowlist, normal execution consent, and a separate side-effect acknowledgement |
+| Safety-limited checks | safe mode skips destructive-looking names and `destructiveHint` annotations; unsafe tools require All tools mode, safe mode off, and separate consent. Advanced negative-input and repeatability probes also require an exact tool-name allowlist and acknowledgement |
+| Performance | startup time and successful tool-call latency p50/p95 |
 | stdio hygiene | detects non-JSON-RPC output on stdout, a common reason desktop clients drop a server |
 | Regressions | check status changes, tools added or removed, breaking schema changes, latency changes, score delta |
 
@@ -96,8 +97,9 @@ Failed checks show a specific diagnosis (such as command not found, timeout, han
 
 ### Safety
 
-- Tool execution is **opt-in** for every run and needs explicit consent. *Discovery only* calls no tools. *Read-only* calls only tools marked `readOnlyHint`. Tools marked `destructiveHint` run only in *All tools* mode.
+- Tool execution is **opt-in** for every run and needs explicit consent. *Discovery only* calls no tools. *Read-only* calls only tools marked `readOnlyHint`. Safe mode is on by default and skips names suggesting delete/remove/drop/send/pay operations and tools marked `destructiveHint`. Unsafe tools need *All tools*, safe mode off, and a separate acknowledgement.
 - Missing/invalid/unexpected-argument and repeatability probes are off by default. They require *All tools*, exact tool names, normal execution consent, and a separate side-effect acknowledgement; use isolated test servers only.
+- Scores use registry-defined weights (critical 3, high 2, medium 1); a pass earns full weight, a warning half, and a fail or skip none. See the [complete check catalog and scoring rules](docs/CHECKS.md).
 - ToolMesh does **not** sandbox the server process. It runs with your user permissions, so only test servers you trust, or run ToolMesh inside a VM or Windows Sandbox for untrusted code.
 - The web UI listens on `127.0.0.1` only. It rejects requests addressed to other host names (DNS-rebinding protection) and rejects cross-site POSTs.
 - Server profiles, including environment values, headers, URLs, and arguments, are stored in plain text in `data\toolmesh.db` on your machine. Recognizable credentials are masked in the UI and configured secrets are redacted from results/logs. JSON exports omit raw tool arguments, output payloads, and server stderr; set `TOOLMESH_DATA` to store data elsewhere.

@@ -18,7 +18,7 @@ The dashboard supports profile management, a real server/run overview, global ru
 ## Security controls
 
 - Uvicorn binds to loopback only; the API rejects non-local `Host` values and state-changing requests from a different origin, including a different local port.
-- Tool calls require a strict boolean consent value. Explicit tool selection narrows rather than overrides the selected safety mode; destructive tools still require **All tools**.
+- Tool calls require a strict boolean consent value. Explicit tool selection narrows rather than overrides the selected safety mode. Safe mode skips destructive-looking tool names and `destructiveHint` annotations; running them requires **All tools**, safe mode off, and a separate explicit consent.
 - Run counts and timeouts are bounded. Stdio children receive the MCP SDK's small inherited system-variable allowlist plus profile-specific variables.
 - Environment variables and headers are masked in API responses. URL userinfo and credential-like query parameters, plus command-line values following credential-like flags, are masked in profile responses and reports; masked values are preserved when an unchanged profile is edited. Configured environment/header/URL/argument credentials are redacted from run output. Sensitive custom argument fields (for example `api_key`, `password`, or `token`) are redacted from persisted run options and result arguments.
 - The dashboard no longer fetches fonts or other assets from an external host.
@@ -30,7 +30,7 @@ The dashboard supports profile management, a real server/run overview, global ru
 
 Server environment variables, HTTP headers, URLs, command arguments, and profiles are stored as plain text in SQLite. Masking protects ordinary API/UI presentation, not the database file or a same-user process. ToolMesh has no account system, RBAC, tenant isolation, encrypted secret store, audit trail, or remote execution isolation. Custom tool arguments are redacted when their field names look sensitive, but arbitrary secrets embedded in generic text fields cannot be reliably recognized.
 
-Scores use `(passed + 0.5 * warnings) / (passed + failed + warnings + skipped) * 100`; skipped checks count in the denominator and earn no points. This deliberately prevents skipped or unsupported checks from producing a perfect score. The report lists each skip separately.
+Scores use the registry's check weights: a pass earns the full weight, a warning half, and a failure or skip earns zero. Critical checks weigh 3, high checks 2, and medium checks 1. Skips count in the denominator and earn no points. The report lists each skip separately and the UI presents the weighted category breakdown. See [CHECKS.md](CHECKS.md) for the full check catalog and formula.
 
 Missing-required, schema-invalid, forbidden-extra-argument, and repeated-execution probes are disabled by default and reported as skipped. Enabling them requires **All tools**, explicit execution consent, an exact non-empty tool-name allowlist, and a separate side-effect acknowledgement. The probes run only for those selected tools and only after a successful baseline call. They can still trigger side effects; use an isolated test server. Repeatability checks compare error state and response shape, not dynamic output values.
 

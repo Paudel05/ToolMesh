@@ -41,6 +41,8 @@ def _configuration_summary(server: dict, run: dict) -> dict:
         "environment_variable_names": sorted((server.get("env") or {}).keys()),
         "http_header_names": sorted((server.get("headers") or {}).keys()),
         "execution_mode": options.get("execute_mode"),
+        "safe_mode": options.get("safe_mode", True),
+        "unsafe_tool_consent": bool(options.get("unsafe_tool_consent")),
         "selected_tools": selected if isinstance(selected, list) else "all eligible tools",
         "negative_input_probes": bool(options.get("negative_tests")),
         "repeatability_probes": bool(options.get("repeat_tests")),
@@ -62,10 +64,11 @@ def _report_result(run: dict) -> Any:
             execution.pop(field, None)
     for check in result.get("checks") or []:
         check.pop("stderr_excerpt", None)
-        details = check.get("details")
-        if isinstance(details, dict):
-            for field in ("arguments", "result", "server_log", "body_preview"):
-                details.pop(field, None)
+        for field in ("details", "evidence"):
+            details = check.get(field)
+            if isinstance(details, dict):
+                for sensitive in ("arguments", "result", "server_log", "body_preview"):
+                    details.pop(sensitive, None)
     return result
 
 
@@ -106,6 +109,7 @@ def report_html(server: dict, run: dict, comparison: dict | None) -> str:
                 f"<tr class='{e(c['status'])}'><td><span class='st {e(c['status'])}'>{e(c['status'])}</span></td>"
                 f"<td>{e(c['id'])}</td><td>{e(c['category'])}</td><td>{e(c['name'])}{(' <code>' + e(c['target']) + '</code>') if c.get('target') else ''}</td>"
                 f"<td>{e(c.get('message'))}{('<div class=hint>' + e(c['hint']) + '</div>') if c.get('hint') and c['status'] in ('fail', 'warn') else ''}</td>"
+                f"<td>{e(c.get('severity') or 'medium')} / {e(c.get('weight') or 1)}</td>"
                 f"<td>{e(c.get('failure_class') or '')}</td></tr>")
         return "\n".join(out)
 
@@ -123,6 +127,13 @@ def report_html(server: dict, run: dict, comparison: dict | None) -> str:
 
     vm = "".join(f"<tr><td>{e(v['offered'])}</td><td>{e(v.get('server_version') or '')}</td><td>{e(v['status'])}</td>"
                  f"<td>{e(v.get('error') or '')}</td></tr>" for v in r.get("version_matrix") or [])
+    breakdown = (s.get("score_breakdown") or {}).get("categories") or []
+    breakdown_rows = "".join(
+        f"<tr><td>{e(row.get('category'))}</td><td>{e(row.get('score'))}%</td>"
+        f"<td>{e(row.get('earned_weight'))}</td><td>{e(row.get('available_weight'))}</td></tr>"
+        for row in breakdown
+    )
+    latency = r.get("latency_summary") or {}
 
     resources = r.get("resources") or []
     resource_rows = "".join(
@@ -174,17 +185,20 @@ pre{{font:12px/1.45 "IBM Plex Mono",Consolas,monospace;background:#F1F4F8;paddin
 <div class="meta">Run {e(run['id'])} &middot; {e(r.get('started_at'))} &middot; {e(r.get('duration_ms'))} ms &middot; ToolMesh {e((r.get('environment') or {}).get('toolmesh'))}, MCP Python SDK {e((r.get('environment') or {}).get('mcp_sdk'))}</div>
 <div class="verdict"><div><b>{e(s.get('score'))}</b>/100</div><div><b style="font-size:20px">{e(VERDICT_TEXT.get(s.get('verdict'), s.get('verdict')))}</b><br>
 {e(s.get('passed'))} passed, {e(s.get('failed'))} failed, {e(s.get('warnings'))} warnings, {e(s.get('skipped'))} skipped</div></div>
-<p class="meta">Score formula: {e(s.get('score_formula') or '(passed + 0.5 * warnings) / (passed + failed + warnings + skipped) * 100')}. Skipped checks count in the denominator and do not earn points.</p>
+<p class="meta">Score formula: {e(s.get('score_formula') or '(earned check weight / available check weight) * 100; pass=1, warn=0.5, fail/skip=0')}. Skipped checks count in the denominator and do not earn points.</p>
+{('<h2>Weighted score by category</h2><table><tr><th>Category</th><th>Score</th><th>Earned weight</th><th>Available weight</th></tr>' + breakdown_rows + '</table>') if breakdown_rows else ''}
 <p class="statement">{e(r.get('compatibility_statement'))}</p>
 <h2>Server</h2>
 <table><tr><th>Transport</th><td>{e(server.get('transport'))}</td></tr><tr><th>Target</th><td><code>{e(target)}</code></td></tr>
 <tr><th>Server info</th><td>{e(si.get('name'))} {e(si.get('version'))}</td></tr><tr><th>Protocol</th><td>{e(r.get('protocol_version'))}</td></tr>
 <tr><th>Capabilities</th><td><code>{e(json.dumps(r.get('capabilities')))}</code></td></tr>
 <tr><th>Run configuration (secret values omitted)</th><td><pre>{e(json.dumps(configuration, indent=2))}</pre></td></tr></table>
+<h2>Performance</h2>
+<p>Startup: {e(r.get('startup_time_ms'))} ms. Successful tool-call latency: p50 {e(latency.get('p50_ms'))} ms, p95 {e(latency.get('p95_ms'))} ms ({e(latency.get('count', 0))} calls).</p>
 <h2>Failures ({len(fails)})</h2>
-{('<table><tr><th>Status</th><th>ID</th><th>Category</th><th>Check</th><th>Exact result</th><th>Class</th></tr>' + check_rows(fails) + '</table>') if fails else '<p>No failures.</p>'}
+{('<table><tr><th>Status</th><th>ID</th><th>Category</th><th>Check</th><th>Exact result</th><th>Severity / weight</th><th>Class</th></tr>' + check_rows(fails) + '</table>') if fails else '<p>No failures.</p>'}
 <h2>Warnings ({len(warns)})</h2>
-{('<table><tr><th>Status</th><th>ID</th><th>Category</th><th>Check</th><th>Detail</th><th>Class</th></tr>' + check_rows(warns) + '</table>') if warns else '<p>No warnings.</p>'}
+{('<table><tr><th>Status</th><th>ID</th><th>Category</th><th>Check</th><th>Detail</th><th>Severity / weight</th><th>Class</th></tr>' + check_rows(warns) + '</table>') if warns else '<p>No warnings.</p>'}
 {cmp_html}
 <h2>Tools ({len(r.get('tools') or [])})</h2>
 <table><tr><th>Name</th><th>Description</th><th>Parameters</th><th>Annotations</th><th>Execution</th><th>Latency</th></tr>{''.join(tool_rows)}</table>
@@ -195,7 +209,7 @@ pre{{font:12px/1.45 "IBM Plex Mono",Consolas,monospace;background:#F1F4F8;paddin
 <h2>Protocol version matrix</h2>
 {('<table><tr><th>Client offered</th><th>Server answered</th><th>Result</th><th>Error</th></tr>' + vm + '</table>') if vm else '<p>Not run.</p>'}
 <h2>All checks ({len(checks)})</h2>
-<table><tr><th>Status</th><th>ID</th><th>Category</th><th>Check</th><th>Result</th><th>Class</th></tr>{check_rows(checks)}</table>
+<table><tr><th>Status</th><th>ID</th><th>Category</th><th>Check</th><th>Result</th><th>Severity / weight</th><th>Class</th></tr>{check_rows(checks)}</table>
 <h2>Recommendations</h2>
 {recommendations_html}
 <h2>Server stderr</h2><p>Server stderr and raw tool arguments/output are omitted from exported reports to reduce accidental disclosure. Review the local run detail for diagnostics.</p>

@@ -402,6 +402,45 @@ class ToolMeshAppTests(unittest.TestCase):
         )
         self.assertEqual(invalid_selection.status_code, 400)
 
+    def test_unsafe_tool_execution_requires_explicit_safe_mode_opt_out(self):
+        server = self.client.post(
+            "/api/servers",
+            json={
+                "name": "Missing test server",
+                "transport": "stdio",
+                "command": sys.executable,
+                "args": [str(ROOT / "missing-server.py")],
+            },
+        ).json()
+        url = f"/api/servers/{server['id']}/runs"
+        base = {"execute_mode": "all", "consent": True, "version_matrix": False}
+
+        no_unsafe_consent = self.client.post(
+            url,
+            json={**base, "safe_mode": False},
+        )
+        self.assertEqual(no_unsafe_consent.status_code, 400)
+
+        unsafe_consent_with_safe_mode = self.client.post(
+            url,
+            json={**base, "safe_mode": True, "unsafe_tool_consent": True},
+        )
+        self.assertEqual(unsafe_consent_with_safe_mode.status_code, 400)
+
+        accepted = self.client.post(
+            url,
+            json={**base, "safe_mode": False, "unsafe_tool_consent": True},
+        )
+        self.assertEqual(accepted.status_code, 202)
+        run = self.app_module.db.get_run(accepted.json()["id"])
+        self.assertFalse(run["options"]["safe_mode"])
+        self.assertTrue(run["options"]["unsafe_tool_consent"])
+        deadline = time.monotonic() + 5
+        while run["status"] in ("queued", "running") and time.monotonic() < deadline:
+            time.sleep(0.01)
+            run = self.app_module.db.get_run(accepted.json()["id"])
+        self.assertNotIn(run["status"], ("queued", "running"))
+
     def test_run_options_redact_secret_arguments_before_persistence(self):
         server = self.client.post(
             "/api/servers",

@@ -476,8 +476,20 @@ async def runs_for_server(request: Request):
     negative_tests = body.get("negative_tests", False)
     repeat_tests = body.get("repeat_tests", False)
     unsafe_probe_consent = body.get("unsafe_probe_consent", False)
-    if not all(isinstance(value, bool) for value in (negative_tests, repeat_tests, unsafe_probe_consent)):
-        return err("negative_tests, repeat_tests, and unsafe_probe_consent must be booleans")
+    safe_mode = body.get("safe_mode", True)
+    unsafe_tool_consent = body.get("unsafe_tool_consent", False)
+    if not all(isinstance(value, bool) for value in (
+        negative_tests, repeat_tests, unsafe_probe_consent, safe_mode, unsafe_tool_consent
+    )):
+        return err(
+            "negative_tests, repeat_tests, unsafe_probe_consent, safe_mode, and unsafe_tool_consent must be booleans"
+        )
+    if not safe_mode and mode != "all":
+        return err("Disabling safe mode requires execute_mode='all'", 400)
+    if not safe_mode and not unsafe_tool_consent:
+        return err("Disabling safe mode requires unsafe_tool_consent=true", 400)
+    if unsafe_tool_consent and (safe_mode or mode != "all"):
+        return err("unsafe_tool_consent requires execute_mode='all' with safe mode disabled", 400)
     if negative_tests or repeat_tests:
         if mode != "all" or sel is None or not sel or unsafe_probe_consent is not True:
             return err(
@@ -509,6 +521,8 @@ async def runs_for_server(request: Request):
         "execute_mode": mode, "tool_args": tool_args, "tool_selection": sel,
         "negative_tests": negative_tests, "repeat_tests": repeat_tests,
         "unsafe_probe_consent": unsafe_probe_consent,
+        "safe_mode": safe_mode,
+        "unsafe_tool_consent": unsafe_tool_consent,
         "version_matrix": version_matrix,
         "init_timeout": init_timeout,
         "call_timeout": call_timeout,

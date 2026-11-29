@@ -33,6 +33,8 @@ def main() -> int:
     }
     opts = {
         "execute_mode": "all",
+        "safe_mode": False,
+        "unsafe_tool_consent": True,
         "version_matrix": True,
     }
     failures = []
@@ -67,12 +69,15 @@ def main() -> int:
     expect(by_target(r1, "EXEC-001", "lookup_customer")["status"] == "pass", "demo API key enables customer lookup")
     expect(by_target(r1, "EXEC-001", "delete_all_records")["status"] == "pass", "demo destructive tool is a no-op")
     expect(by_target(r1, "STDIO-001")["status"] == "pass", "clean stdout")
+    expect(by_target(r1, "CONN-002")["status"] == "pass", "graceful session shutdown")
+    expect(r1["startup_time_ms"] is not None, "startup time recorded")
+    expect(r1["latency_summary"]["count"] == 7, "latency summary covers successful tool calls")
     expect(all(v["status"] == "accepted" for v in r1["version_matrix"]), "all protocol revisions negotiated")
     expect(
         any(c["id"] == "ERR-003" and c["status"] == "skip" for c in r1["checks"])
         and any(c["id"] == "ERR-004" and c["status"] == "skip" for c in r1["checks"])
         and any(c["id"] == "STAB-001" and c["status"] == "skip" for c in r1["checks"]),
-        "unsafe negative-input and repeatability checks are explicitly reported as skipped",
+        "opt-in negative-input and repeatability checks are explicitly reported as skipped",
     )
     expect(r1["summary"]["score"] < 100, "unexecuted checks cannot be hidden behind a perfect score")
 
