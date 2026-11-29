@@ -1,0 +1,125 @@
+# ToolMesh — MCP compatibility testing
+
+ToolMesh connects to an MCP server with the official MCP Python SDK. It runs protocol, discovery, schema, tool-execution, auth/config and error-handling checks against it. Every run is saved on your computer, so you can compare runs and catch regressions.
+
+ToolMesh is a local developer test harness, not a hosted or multi-user service. Review [installation](docs/installation.md), [client setup](docs/client-compatibility.md), [architecture and security](docs/architecture-and-security.md), the [commercial assessment](docs/commercial-assessment.md), the [verification record](docs/verification.md), and the [release checklist](docs/release-checklist.md) before distributing it.
+
+## Launch on Windows
+
+1. Install **Python 3.11 or newer** from https://www.python.org/downloads/. Tick **"Add python.exe to PATH"** during setup. (3.10 also works.)
+2. Unzip `toolmesh.zip`, for example to `C:\ToolMesh`.
+3. Double-click **`start_toolmesh.bat`**.
+   The first launch creates `.venv` and installs the dependencies, which takes about a minute and needs internet. Later launches start in seconds.
+4. Your browser opens the dashboard. If port 8420 is busy, ToolMesh selects the next available port and prints the exact URL.
+
+To launch from a terminal (PowerShell) instead:
+
+```powershell
+cd C:\ToolMesh
+py -3 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe run_toolmesh.py            # --port 9000  --no-browser
+```
+
+You can also launch from PowerShell with `.\start_toolmesh.bat`. Check `http://127.0.0.1:<printed-port>/health` for a simple liveness response.
+
+Self-check (runs the engine against the bundled demo server):
+
+```powershell
+.\.venv\Scripts\python.exe tests\smoke_test.py
+```
+
+Run the unit and API regression tests:
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+```
+
+## First test in 30 seconds
+
+1. On the dashboard, choose **Add optional sample server** (or **Add server** to connect your own).
+2. Choose **All tools**, tick the consent box and select **Run tests**. The bundled demo's destructive tool is a no-op and does not modify data.
+3. The bundled profile supplies a demo-only `DEMO_API_KEY`; all seven tools should execute successfully with no schema warnings.
+   The score remains below 100 while safety-limited invalid-input and repeatability checks are explicitly skipped.
+4. Select **Download report** for a self-contained HTML report, or **JSON** for machine-readable output.
+
+ToolMesh generates a per-install demo-only `DEMO_API_KEY` for saved stdio profiles that target `examples/demo_server.py` when the variable is missing. This also repairs older manually named demo profiles on startup. The generated value is stored with the local server configuration and masked in the UI. The fake in-memory demo CRM only checks that the variable is present; it does not use a real credential.
+
+If you run `examples/demo_server.py` outside ToolMesh, provide any non-empty `DEMO_API_KEY` in that process's environment for `lookup_customer` to work.
+
+To run ToolMesh from PowerShell on Windows:
+
+```powershell
+cd C:\ToolMesh
+.\.venv\Scripts\python.exe run_toolmesh.py --no-browser
+```
+
+Open `http://127.0.0.1:8420`, then follow the bundled demo steps above. To test the MCP demo server directly over stdio, run:
+
+```powershell
+.\.venv\Scripts\python.exe examples\demo_server.py
+```
+
+On macOS or Linux, see [docs/installation.md](docs/installation.md) for the equivalent setup and launcher.
+
+## Connecting your own server
+
+| Server type | Command | Arguments |
+|---|---|---|
+| Python script | `C:\path\to\python.exe` (the interpreter that has the server's deps) | `C:\path\server.py` |
+| Python via uv | `uvx` | `mcp-server-fetch` |
+| Node package | `npx` | `-y` and `@modelcontextprotocol/server-everything` (one per line) |
+| Streamable HTTP | choose *Streamable HTTP* | URL such as `http://127.0.0.1:8000/mcp`. Add `Authorization: Bearer …` under headers if needed |
+
+The server process starts with **only** the environment variables you configure, plus a minimal system set (PATH, SYSTEMROOT, TEMP…). This limits inherited environment values; it is **not** process sandboxing. A "missing environment variable" finding usually means you need to add the variable to the server config.
+
+## What gets tested
+
+| Area | Checks |
+|---|---|
+| Configuration | command on PATH, script paths, working directory, empty env vars, plain-HTTP to remote hosts |
+| Connection / auth | process spawn or HTTP reachability, raw HTTP probe that reports exact 401/403/404/405 with `WWW-Authenticate` and OAuth detection |
+| Handshake | initialize, negotiated protocol revision, serverInfo, declared capabilities, ping |
+| Protocol revisions | one fresh connection each for 2024-11-05, 2025-03-26, 2025-06-18 and 2025-11-25, checking the server negotiates per spec |
+| Discovery | tools/list (with pagination), resources/list + read, prompts/list + get, capability/behaviour consistency |
+| Tool schema | name rules, duplicate names, valid JSON Schema (2020-12) for input and output, `required` vs `properties`, missing descriptions |
+| Tool execution | real `tools/call` with your arguments or ones generated from the schema. Checks content-block validity, `structuredContent` against `outputSchema`, `isError`, latency and timeouts. Tool failures are classified (AUTH / CONFIG / TOOL_ERROR / PROTOCOL / TIMEOUT), and the root cause is taken from server stderr when the server hides it |
+| Error handling | unknown tool is rejected; missing-required, schema-invalid, and forbidden-extra-argument probes are available as explicit advanced checks |
+| Safety-limited checks | advanced negative-input and repeatability probes are skipped by default; enabling them requires All tools mode, an exact tool-name allowlist, normal execution consent, and a separate side-effect acknowledgement |
+| stdio hygiene | detects non-JSON-RPC output on stdout, a common reason desktop clients drop a server |
+| Regressions | check status changes, tools added or removed, breaking schema changes, latency changes, score delta |
+
+Failed checks show a specific diagnosis (such as command not found, timeout, handshake failure, invalid JSON-RPC, authentication error, or connection refused), a redacted stderr excerpt when available, and a plain-English fix suggestion. Exported reports continue to omit raw server stderr.
+
+### Safety
+
+- Tool execution is **opt-in** for every run and needs explicit consent. *Discovery only* calls no tools. *Read-only* calls only tools marked `readOnlyHint`. Tools marked `destructiveHint` run only in *All tools* mode.
+- Missing/invalid/unexpected-argument and repeatability probes are off by default. They require *All tools*, exact tool names, normal execution consent, and a separate side-effect acknowledgement; use isolated test servers only.
+- ToolMesh does **not** sandbox the server process. It runs with your user permissions, so only test servers you trust, or run ToolMesh inside a VM or Windows Sandbox for untrusted code.
+- The web UI listens on `127.0.0.1` only. It rejects requests addressed to other host names (DNS-rebinding protection) and rejects cross-site POSTs.
+- Server profiles, including environment values, headers, URLs, and arguments, are stored in plain text in `data\toolmesh.db` on your machine. Recognizable credentials are masked in the UI and configured secrets are redacted from results/logs. JSON exports omit raw tool arguments, output payloads, and server stderr; set `TOOLMESH_DATA` to store data elsewhere.
+
+### What the results mean (and don't)
+
+Results describe conformance to the MCP specification as exercised by ToolMesh's reference client (official MCP Python SDK 2.3.0). ToolMesh has **not** run Claude Desktop, Cursor, VS Code or any other third-party client, and its reports say so. This version does not cover the legacy HTTP+SSE transport, interactive OAuth flows, sampling/elicitation round-trips, or the stateless 2026-07-28 revision.
+
+## Project layout
+
+```
+run_toolmesh.py          launcher (uvicorn, 127.0.0.1)
+start_toolmesh.bat       Windows one-click launcher
+start_toolmesh.sh        macOS/Linux launcher
+toolmesh/engine.py       test engine (MCP SDK client, all checks)
+toolmesh/diagnostics.py  failure classification, redaction, schema-based argument generation
+toolmesh/compare.py      regression comparison
+toolmesh/report.py       HTML / JSON reports
+toolmesh/db.py           SQLite history (data/toolmesh.db)
+toolmesh/app.py          REST API + static dashboard (Starlette)
+toolmesh/static/         dashboard (vanilla JS, no build step)
+examples/demo_server.py  demo MCP server (stdio or --http [--token X])
+tests/smoke_test.py      end-to-end self-check
+```
+
+CI is defined for Windows and Linux with Python 3.10–3.13 in `.github/workflows/ci.yml`. This workflow has not yet run on GitHub because this workspace is not connected to a Git repository or remote.
+
+REST API: `GET /health`, `GET/POST /api/servers`, `GET/PUT/DELETE /api/servers/{id}`, `GET/POST /api/servers/{id}/runs`, `GET /api/runs/{id}`, `GET /api/runs/{id}/report.html|json`, `GET /api/compare?base=&head=`.

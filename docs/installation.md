@@ -1,0 +1,78 @@
+# Installation and operation
+
+## Requirements
+
+- Python 3.10 or newer. Python 3.11+ is recommended; Python 3.10 is end-of-life.
+- Internet access is needed for the first dependency installation.
+- ToolMesh's dashboard binds to `127.0.0.1` and opens in a local browser.
+
+The direct runtime dependencies are pinned in `requirements.txt`. Those pins constrain the direct packages; a fully hashed, transitive lock file is not yet provided.
+
+## Windows
+
+1. Extract the project to a writable folder.
+2. Double-click `start_toolmesh.bat`, or run it from PowerShell with `.\start_toolmesh.bat`. You can also set up and launch manually:
+
+   ```powershell
+   cd C:\ToolMesh
+   py -3 -m venv .venv
+   .\.venv\Scripts\python.exe -m pip install -r requirements.txt
+   .\.venv\Scripts\python.exe run_toolmesh.py
+   ```
+
+3. ToolMesh opens the dashboard automatically. If port 8420 is busy, it chooses the next available port and prints the exact URL; open that URL if the browser did not open.
+4. Stop the server with Ctrl+C in its terminal.
+
+For a terminal-only launch, append `--no-browser`. Use `--port 9000` to choose another port.
+The liveness endpoint is `http://127.0.0.1:<printed-port>/health` and returns `{"status":"ok"}` while the app is running.
+
+## macOS and Linux
+
+From the project directory:
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+sh start_toolmesh.sh
+```
+
+For a terminal-only launch, use `.venv/bin/python run_toolmesh.py --no-browser`. Stop with Ctrl+C.
+
+## First run and demo
+
+The dashboard starts with your server list and a clear **Add server** action. To try the bundled sample, choose **Add optional sample server** on an empty dashboard; sample profiles are opt-in and labeled. Select **All tools**, review and accept the execution notice, then run the checks. The demo's destructive tool is explicitly a no-op. The application generates a local demo-only `DEMO_API_KEY` for saved stdio profiles that point to `examples/demo_server.py`; it preserves existing values and masks them in the UI.
+
+The standalone demo server accepts any non-empty `DEMO_API_KEY`; that is demonstration behavior, not real authentication. Never reuse that demo credential pattern for a production service.
+
+## Data location
+
+By default, profiles and run history are stored in `data/toolmesh.db`. Set `TOOLMESH_DATA` to an absolute directory before launching to use another location:
+
+```powershell
+$env:TOOLMESH_DATA = 'D:\ToolMeshData'
+.\.venv\Scripts\python.exe run_toolmesh.py --no-browser
+```
+
+```sh
+TOOLMESH_DATA="$HOME/.local/share/toolmesh" .venv/bin/python run_toolmesh.py --no-browser
+```
+
+The SQLite database contains server configuration and may contain credentials in plain text. Protect the directory with operating-system permissions and backups; see [architecture and security](architecture-and-security.md).
+
+## Verify the install
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+.\.venv\Scripts\python.exe tests\smoke_test.py
+```
+
+The self-check launches the bundled stdio demo and deliberately exercises missing-credential and stdout-pollution failure cases. Its diagnostic traceback from the intentionally broken scenario is expected; the command should end with `ALL CHECKS PASSED`.
+
+## Add a server
+
+Use **Add server** and provide either:
+
+- **Local process (stdio):** an executable command, one argument per line, optional working directory, and explicit environment variables.
+- **Streamable HTTP:** an endpoint URL and optional headers. Use HTTPS for remote endpoints; plain HTTP is only appropriate for trusted local test servers.
+
+ToolMesh runs the configured process with a small inherited system environment and only the extra variables saved with that profile. It does not sandbox the process.

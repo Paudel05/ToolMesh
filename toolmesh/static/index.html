@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ToolMesh</title>
+<link rel="stylesheet" href="/static/styles.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect x='1' y='1' width='4' height='4' fill='%231F8A5B'/%3E%3Crect x='6' y='1' width='4' height='4' fill='%231F8A5B'/%3E%3Crect x='11' y='1' width='4' height='4' fill='%23C8323B'/%3E%3Crect x='1' y='6' width='4' height='4' fill='%231F8A5B'/%3E%3Crect x='6' y='6' width='4' height='4' fill='%23B7791F'/%3E%3Crect x='11' y='6' width='4' height='4' fill='%231F8A5B'/%3E%3Crect x='1' y='11' width='4' height='4' fill='%231F8A5B'/%3E%3Crect x='6' y='11' width='4' height='4' fill='%231F8A5B'/%3E%3Crect x='11' y='11' width='4' height='4' fill='%231F8A5B'/%3E%3C/svg%3E">
+</head>
+<body>
+<div class="shell">
+  <aside class="side">
+    <a class="brand" href="#/">
+      <span class="brand-mark" aria-hidden="true"><i class="p"></i><i class="p"></i><i class="f"></i><i class="p"></i><i class="w"></i><i class="p"></i></span>
+      <span>ToolMesh</span>
+    </a>
+    <button class="btn primary block" id="btn-add">Add server</button>
+    <nav class="main-nav" id="main-nav" aria-label="Main navigation">
+      <a href="#/" data-view="/">Dashboard</a>
+      <a href="#/servers" data-view="/servers">Servers</a>
+      <button type="button" id="nav-add">Add Server</button>
+      <a href="#/runs" data-view="/runs">Test Runs</a>
+      <a href="#/reports" data-view="/reports">Reports</a>
+      <a href="#/settings" data-view="/settings">Settings</a>
+      <a href="#/help" data-view="/help">Documentation / Help</a>
+    </nav>
+    <div class="server-list-title">Your servers</div>
+    <nav id="server-list" aria-label="Servers"></nav>
+    <div class="side-foot" id="side-foot"></div>
+  </aside>
+  <main id="main" tabindex="-1"></main>
+</div>
+
+<dialog id="server-dialog">
+  <form method="dialog" id="server-form" class="form">
+    <h2 id="dlg-title">Add MCP server</h2>
+    <label>Name<input name="name" required maxlength="120" placeholder="My GitHub MCP server"></label>
+    <fieldset class="seg">
+      <legend>Transport</legend>
+      <label><input type="radio" name="transport" value="stdio" checked> Local process (stdio)</label>
+      <label><input type="radio" name="transport" value="http"> Streamable HTTP</label>
+    </fieldset>
+    <div data-for="stdio">
+      <label>Command<input name="command" placeholder="python, node, npx, uvx or C:\path\to\server.exe"></label>
+      <label>Arguments <small>one per line</small><textarea name="args" rows="3" placeholder="C:\servers\my_server.py&#10;--verbose"></textarea></label>
+      <label>Working directory <small>optional</small><input name="cwd" placeholder="C:\servers"></label>
+      <label>Environment variables <small>KEY=VALUE, one per line. The server gets only these plus a minimal system environment.</small><textarea name="env" rows="3" placeholder="GITHUB_TOKEN=ghp_..."></textarea></label>
+    </div>
+    <div data-for="http" hidden>
+      <label>Endpoint URL<input name="url" placeholder="http://127.0.0.1:8000/mcp"></label>
+      <label>HTTP headers <small>Name: value, one per line</small><textarea name="headers" rows="3" placeholder="Authorization: Bearer ..."></textarea></label>
+    </div>
+    <p class="note">Credentials are stored unencrypted in the local SQLite database. Values are masked in the UI and reports where recognizable. Stdio commands run with your user permissions (not sandboxed); connect only trusted servers.</p>
+    <p class="form-error" id="form-error" role="alert"></p>
+    <div class="row end">
+      <button type="button" class="btn" id="dlg-cancel">Cancel</button>
+      <button type="submit" class="btn primary" id="dlg-save">Save server</button>
+    </div>
+  </form>
+</dialog>
+
+<script src="/static/app.js"></script>
+</body>
+</html>

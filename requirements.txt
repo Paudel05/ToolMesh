@@ -1,0 +1,5 @@
+# ToolMesh runtime dependencies (versions verified by the project test suite)
+mcp==2.3.0
+uvicorn==0.54.0
+starlette==1.10.0
+jsonschema==4.26.0

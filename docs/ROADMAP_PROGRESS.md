@@ -1,0 +1,89 @@
+# ToolMesh MVP roadmap and progress
+
+## Architecture summary
+
+ToolMesh is a local, single-user Python web app. `run_toolmesh.py` launches Uvicorn on loopback; `toolmesh/app.py` serves a Starlette REST API and dependency-free static dashboard. `toolmesh/db.py` stores server profiles and run history in SQLite. The app runs checks in background threads, and `toolmesh/engine.py` uses the official MCP Python SDK to test configured servers. `toolmesh/diagnostics.py` handles failure classification, secret redaction, and sample arguments; `toolmesh/report.py` exports reports; `toolmesh/compare.py` compares runs. The bundled demo is an optional stdio sample. Existing transports are stdio and Streamable HTTP; the dashboard includes server management, runs, reports, settings, and help.
+
+## Decisions and constraints
+
+- Keep the sample opt-in, but ensure no more than one saved profile points to the bundled demo; preserve duplicate profiles' run history when consolidating them.
+- Keep existing broad failure classes for API compatibility and add explicit, human-readable diagnostic categories and stderr excerpts for the run UI.
+- When a requested port is unavailable, scan upward for the next bindable port and display/open the selected loopback URL.
+- Keep the app bound to `127.0.0.1`; health status is a simple `GET /health`.
+- Do not claim test coverage or commits that could not be run. This workspace has no `.git` directory and no Git executable, so requested per-phase commits are unavailable here.
+
+## Phase checklist
+
+### Phase 1 — Stability & bug fixes
+- [x] Explain failed runs with a specific category, raw (redacted) stderr excerpt, and plain-English fix hint in the UI.
+- [x] Consolidate duplicate bundled sample profiles idempotently while retaining their run history.
+- [x] Select the next available port, print the exact URL in a friendly banner, and open the browser.
+- [x] Make the Windows launcher work both by double-click and from PowerShell.
+- [x] Add and test `GET /health`.
+- [x] Run the full test suite, fix failures, and update this checklist.
+- [ ] Create the Phase 1 Git commit (blocked: no `.git` repository and no Git executable in this workspace).
+
+### Phase 2 — Transports & configuration
+- [ ] Support stdio, Streamable HTTP, and legacy SSE transports.
+- [ ] Support per-server command/args/cwd/env, URL, headers, bearer/API-key auth, connect timeout, and per-call timeout.
+- [ ] Add a test-connection action before saving a server.
+- [ ] Add focused tests and documentation; run all tests; commit (if Git is available).
+
+### Phase 3 — Test engine (core value)
+- [ ] Organize checks as separately testable units registered in a check registry, with pass/warn/fail/skip, severity, evidence, and fix suggestions.
+- [ ] Check initialization/version negotiation/server info/capabilities; tool names, schemas, and descriptions; safe schema-generated tool calls; and invalid-argument handling.
+- [ ] Check resources/prompts when declared, pagination, latency statistics/startup time, stdio output hygiene, and graceful shutdown.
+- [ ] Provide a safe-mode toggle that skips likely destructive actions unless explicitly opted in.
+- [ ] Add weighted scoring breakdown in the UI and document checks in `docs/CHECKS.md`.
+- [ ] Add focused tests and documentation; run all tests; commit (if Git is available).
+
+### Phase 4 — Regression comparison
+- [ ] Compare two runs of the same server for tool additions/removals/changes, schema changes, newly failing checks, and latency changes.
+- [ ] Add a “Compare with previous run” view and visually highlight regressions.
+- [ ] Add focused tests and documentation; run all tests; commit (if Git is available).
+
+### Phase 5 — CLI
+- [ ] Add `toolmesh serve` and `toolmesh test` for stdio, URL, and config targets.
+- [ ] Support console, JSON, JUnit XML, Markdown, and HTML output.
+- [ ] Implement `--fail-under` and regression-aware `--baseline`.
+- [ ] Add focused tests and documentation; run all tests; commit (if Git is available).
+
+### Phase 6 — CI integration
+- [ ] Add a reusable GitHub Action that installs ToolMesh, tests an MCP server, uploads an HTML report, and posts a summary.
+- [ ] Add `examples/github-workflow.yml` and CI documentation.
+- [ ] Add focused tests where practical; run all tests; commit (if Git is available).
+
+### Phase 7 — Reports & sharing
+- [ ] Export self-contained HTML and JSON reports per run.
+- [ ] Add an SVG compatibility badge endpoint/file.
+- [ ] Add report filtering by server, status, and date.
+- [ ] Add focused tests and documentation; run all tests; commit (if Git is available).
+
+### Phase 8 — Import from MCP client configs
+- [ ] Import Claude Desktop, Cursor, and VS Code server configurations.
+- [ ] Auto-detect Windows/macOS/Linux default paths and support manual file upload.
+- [ ] Show an import preview before saving.
+- [ ] Add focused tests and documentation; run all tests; commit (if Git is available).
+
+### Phase 9 — Packaging & docs
+- [ ] Add `pyproject.toml`, editable installation, `toolmesh` command, dependency ranges, and version `0.2.0`.
+- [ ] Update README with quickstarts, CLI/CI usage, checks, troubleshooting, and screenshot placeholders.
+- [ ] Add changelog, MIT license, and contributing guide.
+- [ ] Configure Ruff and pass lint.
+- [ ] Add focused tests and documentation; run all tests; commit (if Git is available).
+
+### Phase 10 — Final QA
+- [ ] Run the full test suite and end-to-end demo checks over stdio and HTTP; create an HTTP demo if needed.
+- [ ] Add an intentionally broken demo server and prove its failures are detected.
+- [ ] Fix remaining errors and record any skipped verification with a reason.
+- [ ] Commit final QA (if Git is available) and provide exact run/test commands and known issues.
+
+## Progress log
+
+- Initial repository review completed; architecture and existing entry points, test suite, documentation, and launch scripts inspected.
+- Phase 1 implemented. The local database had two profiles targeting the bundled demo; startup migration consolidated them into one, retained the demo's 11 associated runs, and left all 12 database runs intact.
+- Failures now expose a specific diagnostic category, up to 1,200 characters of redacted stderr when available, and a plain-English fix hint; report exports omit the new raw stderr excerpt.
+- The Windows launcher was run from PowerShell and `/health` responded successfully. A live port-conflict test selected `8421` when `8420` was occupied. Browser auto-open URL selection is covered with a mocked startup test.
+- Validation: `python -m pytest -q` — 44 passed, 12 subtests passed; `python tests/smoke_test.py` — passed; `python -m compileall -q toolmesh examples tests run_toolmesh.py` — passed; `python -m pip check` — passed.
+- Skipped: a manual double-click/GUI launch was not exercised because no desktop UI automation was available. The same batch launcher was verified from PowerShell, and browser opening was unit-tested without opening a real browser.
+- Git commits: unavailable in this workspace (not a Git repository; Git executable not installed).

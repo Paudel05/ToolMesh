@@ -1,0 +1,137 @@
+import json
+import unittest
+
+from toolmesh.report import report_html, report_json
+
+
+class ReportTests(unittest.TestCase):
+    def test_html_report_includes_escaped_resource_and_prompt_details(self):
+        run = {
+            "id": "test-run",
+            "status": "done",
+            "result": {
+                "summary": {"score": 100, "verdict": "passed", "passed": 1, "failed": 0, "warnings": 0, "skipped": 0},
+                "checks": [],
+                "tools": [],
+                "resources": [{
+                    "name": "readme",
+                    "uri": "demo://readme",
+                    "mimeType": "text/plain",
+                    "description": "<script>alert(1)</script>",
+                }],
+                "prompts": [{
+                    "name": "summarize",
+                    "description": "Summarize a topic",
+                    "arguments": [{"name": "topic", "required": True}],
+                }],
+                "version_matrix": [],
+                "environment": {},
+            },
+        }
+
+        report = report_html({"name": "Test server", "transport": "stdio"}, run, None)
+
+        self.assertIn("<h2>Resources (1)</h2>", report)
+        self.assertIn("demo://readme", report)
+        self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt;", report)
+        self.assertIn("<h2>Prompts (1)</h2>", report)
+        self.assertIn("topic*", report)
+        self.assertNotIn("<script>alert(1)</script>", report)
+
+    def test_html_report_explains_score_and_skipped_checks(self):
+        run = {
+            "id": "score-run",
+            "status": "done",
+            "result": {
+                "summary": {
+                    "score": 50,
+                    "passed": 1,
+                    "failed": 0,
+                    "warnings": 0,
+                    "skipped": 1,
+                    "score_formula": "(passed + 0.5 * warnings) / (passed + failed + warnings + skipped) * 100",
+                },
+                "checks": [{
+                    "id": "RES-001",
+                    "category": "Discovery",
+                    "name": "resources/list",
+                    "status": "skip",
+                    "message": "Capability not declared",
+                }],
+                "environment": {},
+            },
+        }
+
+        report = report_html({"name": "Test server", "transport": "stdio"}, run, None)
+
+        self.assertIn("Skipped checks count in the denominator and do not earn points.", report)
+        self.assertIn("Capability not declared", report)
+
+    def test_json_export_omits_secret_values_and_raw_tool_payloads(self):
+        server = {
+            "id": "server-id",
+            "name": "Private test server",
+            "transport": "stdio",
+            "sample": False,
+            "command": r"C:\tools\python.exe",
+            "args": ["--token", "command-secret"],
+            "cwd": r"C:\private\workspace",
+            "env": {"API_TOKEN": "environment-secret", "MODE": "test"},
+            "headers": {"Authorization": "Bearer header-secret"},
+            "url": None,
+        }
+        run = {
+            "id": "run-id",
+            "status": "done",
+            "options": {"execute_mode": "all"},
+            "result": {
+                "options": {"tool_args": {"lookup": {"secret": "argument-secret"}}},
+                "tool_executions": [{
+                    "tool": "lookup",
+                    "args": {"secret": "argument-secret"},
+                    "output_preview": "private customer payload",
+                    "server_log": "private server log",
+                }],
+                "checks": [{
+                    "id": "EXEC-001",
+                    "category": "Tool execution",
+                    "name": "Tool call",
+                    "status": "fail",
+                    "message": "Call failed",
+                    "stderr_excerpt": "private stderr excerpt",
+                    "details": {
+                        "arguments": {"secret": "argument-secret"},
+                        "result": {"content": "private customer payload"},
+                        "server_log": "private server log",
+                    },
+                }],
+                "stderr_tail": "private stderr",
+            },
+        }
+
+        report = report_json(server, run, None)
+        document = json.loads(report)
+        html_report = report_html(server, run, None)
+
+        self.assertEqual(document["toolmesh_report"], 2)
+        for secret in (
+            "command-secret",
+            "environment-secret",
+            "header-secret",
+            "argument-secret",
+            "private customer payload",
+            "private server log",
+            "private stderr",
+            "private stderr excerpt",
+        ):
+            self.assertNotIn(secret, report)
+        self.assertEqual(document["configuration_summary"]["environment_variable_names"], ["API_TOKEN", "MODE"])
+        self.assertEqual(document["configuration_summary"]["http_header_names"], ["Authorization"])
+        self.assertEqual(document["configuration_summary"]["command"], "python.exe")
+        self.assertNotIn("args", document["server"])
+        for secret in ("command-secret", "environment-secret", "header-secret", "private customer payload", "private stderr"):
+            self.assertNotIn(secret, html_report)
+
+
+if __name__ == "__main__":
+    unittest.main()
