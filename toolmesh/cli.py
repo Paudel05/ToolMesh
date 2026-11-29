@@ -186,7 +186,11 @@ def _console_report(server: dict, result: dict, comparison: dict | None) -> str:
         f"Score: {summary['score']}/100 - {summary['verdict']}",
         (f"{summary['passed']} passed, {summary['failed']} failed, "
          f"{summary['warnings']} warnings, {summary['skipped']} skipped"),
+        f"Coverage: {summary['coverage_percent']}% of checks ran "
+        f"({summary['checks_run']}/{summary['checks_total']})",
     ]
+    if summary.get("coverage_hint"):
+        lines.append(f"Coverage hint: {summary['coverage_hint']}")
     if result.get("startup_time_ms") is not None:
         lines.append(f"Startup: {result['startup_time_ms']:.1f} ms")
     latency = result.get("latency_summary") or {}
@@ -194,7 +198,13 @@ def _console_report(server: dict, result: dict, comparison: dict | None) -> str:
         lines.append(f"Tool latency p50/p95: {latency['p50_ms']}/{latency['p95_ms']} ms")
     for check in result.get("checks", []):
         if check["status"] in ("fail", "warn"):
-            lines.append(f"{check['status'].upper()} {check['id']} {check['name']}: {check.get('message', '')}")
+            target = f" ({check['target']})" if check.get("target") else ""
+            category = check.get("diagnostic_category") or check.get("failure_class")
+            failure_type = f" [{category}]" if category else ""
+            lines.append(
+                f"{check['status'].upper()} {check['id']} {check['name']}{target}{failure_type}: "
+                f"{check.get('message', '')}"
+            )
             if check.get("hint"):
                 lines.append(f"  How to fix: {check['hint']}")
     if comparison:
@@ -215,6 +225,11 @@ def _markdown_report(server: dict, result: dict, comparison: dict | None) -> str
         (f"**Checks:** {summary['passed']} passed, {summary['failed']} failed, "
          f"{summary['warnings']} warnings, {summary['skipped']} skipped"),
         "",
+         f"**Coverage:** {summary['coverage_percent']}% of checks ran "
+         f"({summary['checks_run']}/{summary['checks_total']})",
+         "",
+         f"**Coverage hint:** {summary.get('coverage_hint') or 'All checks ran.'}",
+         "",
         "## Checks",
         "",
     ]
@@ -377,6 +392,10 @@ def main(argv: list[str] | None = None) -> int:
     try:
         server, options = _server_and_options(args)
         result = anyio.run(run_suite, server, options, None)
+        if not args.name:
+            server_info = result.get("server_info")
+            if isinstance(server_info, dict) and isinstance(server_info.get("name"), str) and server_info["name"]:
+                server["name"] = server_info["name"]
         comparison = compare(_load_baseline(args.baseline), result) if args.baseline else None
     except (OSError, ValueError) as error:
         print(f"toolmesh: {error}", file=sys.stderr)

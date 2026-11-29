@@ -29,6 +29,10 @@ def _report_document():
                 "failed": 0,
                 "warnings": 1,
                 "skipped": 2,
+                "checks_run": 7,
+                "checks_total": 9,
+                "coverage_percent": 77.8,
+                "coverage_hint": "Use --version-matrix.",
             },
             "checks": [],
             "tools": [],
@@ -54,6 +58,8 @@ class GithubActionTests(unittest.TestCase):
 
         self.assertIn("72/100 - passed_with_warnings", markdown)
         self.assertIn("6 passed, 0 failed, 1 warnings, 2 skipped", markdown)
+        self.assertIn("77.8% of checks ran (7/9)", markdown)
+        self.assertIn("Use --version-matrix.", markdown)
         self.assertEqual((score, verdict), ("72", "passed_with_warnings"))
         self.assertIn("<!doctype html>", html_report.lower())
         self.assertIn("python.exe", html_report)

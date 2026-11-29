@@ -37,6 +37,7 @@ class ReportTests(unittest.TestCase):
         self.assertIn("<h2>Prompts (1)</h2>", report)
         self.assertIn("topic*", report)
         self.assertNotIn("<script>alert(1)</script>", report)
+        self.assertIn("Coverage was not recorded for this run.", report)
 
     def test_html_report_explains_score_and_skipped_checks(self):
         run = {
@@ -44,17 +45,21 @@ class ReportTests(unittest.TestCase):
             "status": "done",
             "result": {
                 "summary": {
-                    "score": 50,
+                    "score": 100,
                     "passed": 1,
                     "failed": 0,
                     "warnings": 0,
                     "skipped": 1,
-                    "score_formula": "(earned check weight / available check weight) * 100; pass=1, warn=0.5, fail/skip=0",
+                    "checks_run": 1,
+                    "checks_total": 2,
+                    "coverage_percent": 50,
+                    "coverage_hint": "Enable tools with --execute-mode non_destructive --consent.",
+                    "score_formula": "(earned weight / applicable non-skipped weight) * 100; pass=1, warn=0.5, fail=0",
                     "score_breakdown": {"categories": [{
                         "category": "Discovery",
-                        "score": 0,
+                        "score": None,
                         "earned_weight": 0,
-                        "available_weight": 1,
+                        "available_weight": 0,
                     }]},
                 },
                 "checks": [{
@@ -74,9 +79,12 @@ class ReportTests(unittest.TestCase):
 
         report = report_html({"name": "Test server", "transport": "stdio"}, run, None)
 
-        self.assertIn("Skipped checks count in the denominator and do not earn points.", report)
+        self.assertIn("Coverage:</b> 50% of checks ran (1/2)", report)
+        self.assertIn("Enable tools with --execute-mode non_destructive --consent.", report)
+        self.assertIn("Skipped checks are excluded from the score denominator.", report)
         self.assertIn("Capability not declared", report)
         self.assertIn("Weighted score by category", report)
+        self.assertIn("<td>—</td>", report)
         self.assertIn("Severity / weight", report)
         self.assertIn("Startup: 150 ms", report)
 

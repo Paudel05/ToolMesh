@@ -44,7 +44,7 @@ For a terminal-only launch, use `.venv/bin/python run_toolmesh.py --no-browser`.
 
 The dashboard starts with your server list and a clear **Add server** action. To try the bundled sample, choose **Add optional sample server** on an empty dashboard; sample profiles are opt-in and labeled. Select **All tools**, review and accept the execution notice, then run the checks. The demo's destructive tool is explicitly a no-op. The application generates a local demo-only `DEMO_API_KEY` for saved stdio profiles that point to `examples/demo_server.py`; it preserves existing values and masks them in the UI.
 
-The standalone demo server accepts any non-empty `DEMO_API_KEY`; that is demonstration behavior, not real authentication. Never reuse that demo credential pattern for a production service.
+The standalone demo server uses a fake local-only default when `DEMO_API_KEY` is unset and accepts any non-empty override. This is demonstration behavior, not real authentication; never reuse it for a production service.
 
 ## Data location
 

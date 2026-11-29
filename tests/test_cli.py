@@ -24,6 +24,10 @@ def _result(*, score=75, failed=0, checks=None):
             "failed": failed,
             "warnings": 1,
             "skipped": 1,
+            "checks_run": 2,
+            "checks_total": 3,
+            "coverage_percent": 66.7,
+            "coverage_hint": "To run more checks: use --execute-mode non_destructive --consent.",
             "score_formula": "weighted",
             "score_breakdown": {"categories": []},
         },
@@ -79,6 +83,8 @@ class CliTests(unittest.TestCase):
                     self.assertIn("<!doctype html>", output.lower())
                 else:
                     self.assertIn("Score: 75/100", output)
+                    self.assertIn("Coverage: 66.7% of checks ran (2/3)", output)
+                    self.assertIn("--execute-mode non_destructive --consent", output)
 
     def test_json_config_and_report_output_file_are_supported(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -95,7 +101,7 @@ class CliTests(unittest.TestCase):
                 ])
 
             self.assertEqual(code, 0)
-            self.assertEqual(json.loads(report_path.read_text(encoding="utf-8"))["server"]["name"], "Configured demo")
+            self.assertEqual(json.loads(report_path.read_text(encoding="utf-8"))["server"]["name"], "demo")
             self.assertEqual(execute.call_args.args[2]["call_timeout"], 20)
             self.assertEqual(execute.call_args.args[2]["execute_mode"], "none")
 
@@ -148,6 +154,38 @@ class CliTests(unittest.TestCase):
 
         self.assertEqual(code, 1)
         self.assertIn("1 regressions", output)
+
+    def test_console_report_shows_tool_target_and_configuration_failure_detail(self):
+        run = _result(
+            failed=1,
+            checks=[{
+                "id": "EXEC-001",
+                "category": "Tool execution",
+                "name": "Tool call",
+                "status": "fail",
+                "target": "lookup_customer",
+                "failure_class": "CONFIG",
+                "diagnostic_category": "configuration_error",
+                "message": "root cause: DEMO_API_KEY environment variable is not set",
+                "hint": "Detected: DEMO_API_KEY environment variable is not set.",
+            }],
+        )
+
+        code, output = self.run_cli(
+            ["test", "--stdio", "python server.py", "--format", "console"],
+            run,
+        )
+
+        self.assertEqual(code, 1)
+        self.assertIn("Tool call (lookup_customer) [configuration_error]", output)
+        self.assertIn("DEMO_API_KEY environment variable is not set", output)
+
+    def test_server_info_name_is_used_unless_cli_name_is_explicit(self):
+        _, automatic = self.run_cli(["test", "--stdio", "python server.py"])
+        _, explicit = self.run_cli(["test", "--stdio", "python server.py", "--name", "Friendly name"])
+
+        self.assertIn("ToolMesh - demo", automatic)
+        self.assertIn("ToolMesh - Friendly name", explicit)
 
     def test_serve_subcommand_reuses_existing_launcher(self):
         with patch("run_toolmesh.main") as serve, contextlib.redirect_stdout(io.StringIO()):

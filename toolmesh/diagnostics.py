@@ -176,6 +176,11 @@ ENV_PATTERNS = re.compile(
     r"(KeyError: ['\"][A-Z0-9_]{3,}['\"]|environment variable\s+['\"]?[A-Z0-9_]+['\"]?\s+(is\s+)?(not set|missing|required)|"
     r"[A-Z0-9_]{3,}\s+(env(ironment)? var(iable)?\s+)?(is\s+)?(not set|missing|required))",
 )
+MISSING_CREDENTIAL_PATTERNS = re.compile(
+    r"(?:(?:missing|not set|unset|required).{0,40}(?:api[_ -]?key|token|credential|secret|authorization)|"
+    r"(?:api[_ -]?key|token|credential|secret|authorization).{0,40}(?:missing|not set|unset|required))",
+    re.I,
+)
 MODULE_PATTERN = re.compile(r"(ModuleNotFoundError|ImportError|Cannot find module|ERR_MODULE_NOT_FOUND)[^\n]*")
 
 
@@ -224,13 +229,16 @@ def classify(exc: BaseException | None, stderr: str = "", text: str = "") -> dic
     if m:
         return dict(category="CONFIG", diagnostic_category="configuration_error", title="Missing dependency in server environment",
                     hint=f"{m.group(0).strip()[:200]} - install the server's dependencies in the interpreter you configured.")
-    if AUTH_PATTERNS.search(blob):
-        return dict(category="AUTH", diagnostic_category="auth_error", title="Authentication / authorization failure",
-                    hint="Provide valid credentials (env var or Authorization header). Check the key has not expired and has the required scopes.")
     if ENV_PATTERNS.search(blob):
         m2 = ENV_PATTERNS.search(blob)
         return dict(category="CONFIG", diagnostic_category="configuration_error", title="Missing or invalid environment configuration",
                     hint=f"Detected: {m2.group(0)[:160]}. Add the variable under Environment in the server configuration.")
+    if MISSING_CREDENTIAL_PATTERNS.search(blob):
+        return dict(category="CONFIG", diagnostic_category="configuration_error", title="Missing credential configuration",
+                    hint="Provide the missing API key, token, or credential in the server environment or HTTP authentication settings.")
+    if AUTH_PATTERNS.search(blob):
+        return dict(category="AUTH", diagnostic_category="auth_error", title="Authentication / authorization failure",
+                    hint="Provide valid credentials (env var or Authorization header). Check the key has not expired and has the required scopes.")
     if name in ("ConnectError", "ConnectionRefusedError") or "connection refused" in blob.lower() or "All connection attempts failed" in blob:
         refused = name == "ConnectionRefusedError" or "refused" in blob.lower()
         return dict(category="CONNECTION",

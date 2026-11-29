@@ -34,15 +34,51 @@ class _FakeSession:
 
 
 class ToolExecutionSafetyTests(unittest.TestCase):
-    def test_skipped_checks_prevent_a_perfect_score(self):
+    def test_skipped_checks_do_not_reduce_score_and_are_reported_as_coverage(self):
         summary = summarize(
             [{"status": "pass"}, {"status": "skip"}, {"status": "skip"}],
             fatal=False,
         )
 
-        self.assertEqual(summary["score"], 33)
-        self.assertEqual(summary["scored_checks"], 3)
+        self.assertEqual(summary["score"], 100)
+        self.assertEqual(summary["scored_checks"], 1)
         self.assertEqual(summary["skipped"], 2)
+        self.assertEqual(summary["checks_run"], 1)
+        self.assertEqual(summary["checks_total"], 3)
+        self.assertEqual(summary["coverage_percent"], 33.3)
+
+    def test_skips_are_excluded_from_weighted_category_denominators(self):
+        summary = summarize(
+            [
+                {"id": "INIT-001", "category": "Handshake", "status": "pass", "weight": 3},
+                {"id": "INIT-002", "category": "Handshake", "status": "warn", "weight": 1},
+                {"id": "INIT-003", "category": "Handshake", "status": "fail", "weight": 2},
+                {"id": "INIT-004", "category": "Handshake", "status": "skip", "weight": 100},
+                {"id": "RES-001", "category": "Discovery", "status": "skip", "weight": 1},
+            ],
+            fatal=False,
+        )
+
+        self.assertEqual(summary["score"], 58)
+        self.assertEqual(summary["score_breakdown"]["available_weight"], 6)
+        self.assertEqual(summary["score_breakdown"]["earned_weight"], 3.5)
+        self.assertIsNone(summary["score_breakdown"]["categories"][1]["score"])
+
+    def test_coverage_hint_names_flags_for_skipped_checks(self):
+        summary = summarize(
+            [
+                {"id": "EXEC-001", "status": "skip", "message": "tool execution disabled for this run"},
+                {"id": "VER-001", "status": "skip", "message": "Protocol version matrix disabled"},
+                {"id": "ERR-003", "status": "skip", "message": "Negative-input probes are disabled by default"},
+                {"id": "STAB-001", "status": "skip", "message": "Repeatability probes are disabled by default"},
+            ],
+            fatal=False,
+        )
+
+        self.assertIn("--execute-mode non_destructive --consent", summary["coverage_hint"])
+        self.assertIn("--version-matrix", summary["coverage_hint"])
+        self.assertIn("--negative-tests", summary["coverage_hint"])
+        self.assertIn("--repeat-tests", summary["coverage_hint"])
 
     def test_scoring_uses_registry_weights_and_exposes_category_breakdown(self):
         summary = summarize(

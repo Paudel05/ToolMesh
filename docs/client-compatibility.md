@@ -26,7 +26,7 @@ The MCP local-server guide documents the Developer settings **Edit Config** flow
 
 On macOS/Linux, use the absolute path to `.venv/bin/python` and `examples/demo_server.py`. Restart Claude Desktop after editing the config and inspect its MCP server logs if startup fails. Claude Desktop releases also offer Desktop Extensions; follow the current in-app/vendor procedure if that is the supported path for your version.
 
-The demo only checks that `DEMO_API_KEY` is non-empty. `local-demo-only` is a fake demo value, not a secret or production credential.
+The demo uses a fake local-only key when `DEMO_API_KEY` is unset, or accepts any non-empty override. `local-demo-only` is not a secret or production credential.
 
 ## VS Code (workspace stdio example)
 

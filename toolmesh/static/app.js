@@ -364,7 +364,7 @@ function viewHelp() {
       <section class="panel"><h2>Coverage and limitations</h2><p>ToolMesh tests using its reference client and supported MCP Python SDK. It does not certify third-party clients such as Claude Desktop, Cursor, or VS Code.</p>
         <p>Supported transports: stdio, Streamable HTTP, and legacy SSE. Interactive OAuth flows, stateless 2026-07-28 behavior, sampling, and elicitation round-trips are not covered.</p>
         <p>Missing, malformed, and unexpected-argument probes and repeated execution are off by default. They require All tools mode, an exact tool-name allowlist, the normal execution consent, and a separate acknowledgement because they can trigger side effects. Run them only against isolated test servers.</p>
-        <p>Skipped checks do not earn score points. A successful report describes only the checks actually executed against the configured server.</p></section>`;
+        <p>Scores use applicable checks only; skipped checks are excluded from the denominator. The run summary reports coverage separately and suggests flags that can enable optional checks.</p></section>`;
 }
 async function addDemo() {
   const s = await api("/api/servers/demo", { method: "POST" });
@@ -586,15 +586,18 @@ async function renderRunInto(id, el, run) {
   const checks = r.checks.map((c, i) => ({ ...c, anchor: `c${i}` }));
   const fails = checks.filter((c) => c.status === "fail"), warns = checks.filter((c) => c.status === "warn");
   const si = r.server_info || {};
+  const coverageKnown = typeof s.coverage_percent === "number";
   el.innerHTML = `
     <section class="panel">
       <div class="score">
         <div class="big">${s.score}<small>/100</small></div>
         <div><div class="verdict ${esc(s.verdict)}">${esc(VERDICT[s.verdict])}</div>
           <div class="counts"><span><b>${s.passed}</b> passed</span><span><b>${s.failed}</b> failed</span><span><b>${s.warnings}</b> warnings</span><span><b>${s.skipped}</b> skipped</span><span>${(r.duration_ms / 1000).toFixed(1)} s</span></div>
-          <div class="note">Score: ${esc(s.score_formula)}. Skipped checks do not earn points.</div>
+          ${coverageKnown ? `<div class="note"><b>Coverage:</b> ${esc(s.coverage_percent)}% of checks ran (${esc(s.checks_run)}/${esc(s.checks_total)}).</div>` : `<div class="note">Coverage was not recorded for this run.</div>`}
+          ${s.coverage_hint ? `<div class="note">Coverage hint: ${esc(s.coverage_hint)}</div>` : ""}
+          <div class="note">Score: ${esc(s.score_formula)}${coverageKnown ? ". Skipped checks are excluded from the denominator." : ""}</div>
           ${scoreBreakdown(s.score_breakdown)}
-          ${s.verdict === "failed" ? `<div class="note">The score is 0 because the MCP session could not be completed. Use the categorized failure and fix hint below, then run the test again.</div>` : ""}
+          ${s.verdict === "failed" ? `<div class="note">The MCP session could not be completed. Use the categorized failure and fix hint below, then run the test again.</div>` : ""}
           <div class="counts">${si.name ? `<span>${esc(si.name)} ${esc(si.version || "")}</span>` : ""}${r.protocol_version ? `<span>Protocol ${esc(r.protocol_version)}</span>` : ""}<span>${r.tools.length} tools</span>${r.startup_time_ms != null ? `<span>Startup ${esc(r.startup_time_ms)} ms</span>` : ""}${r.latency_summary?.count ? `<span>Tool latency p50 ${esc(r.latency_summary.p50_ms)} ms · p95 ${esc(r.latency_summary.p95_ms)} ms</span>` : ""}</div>
         </div>
         <div class="row"><a class="btn primary" href="/api/runs/${run.id}/report.html" download>Download report</a><a class="btn" href="/api/runs/${run.id}/report.json" download>JSON</a></div>
@@ -633,7 +636,7 @@ function scoreBreakdown(breakdown) {
   if (!categories.length) return "";
   return `<details class="score-breakdown"><summary>Weighted score breakdown</summary><div class="tablewrap"><table>
     <thead><tr><th>Category</th><th>Score</th><th>Earned weight</th><th>Available weight</th></tr></thead><tbody>
-      ${categories.map((c) => `<tr><td>${esc(c.category)}</td><td>${esc(c.score)}%</td><td>${esc(c.earned_weight)}</td><td>${esc(c.available_weight)}</td></tr>`).join("")}
+      ${categories.map((c) => `<tr><td>${esc(c.category)}</td><td>${c.score == null ? "—" : `${esc(c.score)}%`}</td><td>${esc(c.earned_weight)}</td><td>${esc(c.available_weight)}</td></tr>`).join("")}
     </tbody></table></div></details>`;
 }
 

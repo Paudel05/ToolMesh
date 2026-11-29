@@ -30,13 +30,13 @@ The dashboard supports profile management, a real server/run overview, global ru
 
 Server environment variables, HTTP headers, URLs, command arguments, and profiles are stored as plain text in SQLite. Masking protects ordinary API/UI presentation, not the database file or a same-user process. ToolMesh has no account system, RBAC, tenant isolation, encrypted secret store, audit trail, or remote execution isolation. Custom tool arguments are redacted when their field names look sensitive, but arbitrary secrets embedded in generic text fields cannot be reliably recognized.
 
-Scores use the registry's check weights: a pass earns the full weight, a warning half, and a failure or skip earns zero. Critical checks weigh 3, high checks 2, and medium checks 1. Skips count in the denominator and earn no points. The report lists each skip separately and the UI presents the weighted category breakdown. See [CHECKS.md](CHECKS.md) for the full check catalog and formula.
+Scores use the registry's check weights over applicable (non-skipped) checks: a pass earns the full weight, a warning half, and a failure zero. Critical checks weigh 3, high checks 2, and medium checks 1. Skips are excluded from the score denominator; a separate coverage percentage reports how many checks ran. The dashboard, CLI, and reports use the same engine summary. See [CHECKS.md](CHECKS.md) for the full check catalog and formula.
 
 Missing-required, schema-invalid, forbidden-extra-argument, and repeated-execution probes are disabled by default and reported as skipped. Enabling them requires **All tools**, explicit execution consent, an exact non-empty tool-name allowlist, and a separate side-effect acknowledgement. The probes run only for those selected tools and only after a successful baseline call. They can still trigger side effects; use an isolated test server. Repeatability checks compare error state and response shape, not dynamic output values.
 
 Custom tool arguments are no longer persisted in browser local storage; legacy saved argument values are removed when the run panel loads. JSON report schema version 2 includes a secret-free configuration summary and omits raw tool arguments, output payloads, and server stderr. Local run details continue to show actual tool arguments and outputs for debugging; protect access to the local application and data directory.
 
-The bundled demo's `DEMO_API_KEY` is randomly generated for local profile wiring, but the demo accepts any non-empty key and contains no real protected data. It is not a production authentication design.
+The bundled demo accepts a fake local-only default when `DEMO_API_KEY` is unset, or any non-empty override. Saved dashboard profiles may still generate a per-install value for local wiring. The demo contains no real protected data and is not a production authentication design.
 
 ## Readiness gaps
 

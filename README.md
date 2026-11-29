@@ -109,12 +109,12 @@ Tool execution requires the explicit consent prompts shown in the dashboard.
 1. On the dashboard, choose **Add optional sample server** (or **Add server** to connect your own).
 2. Choose **All tools**, turn safe mode off, confirm both consent prompts, and select **Run tests**. The bundled demo's destructive tool is a no-op and does not modify data.
 3. The bundled profile supplies a demo-only `DEMO_API_KEY`; all seven tools should execute successfully with no schema warnings.
-   The score remains below 100 while safety-limited invalid-input and repeatability checks are explicitly skipped.
+   The score can be 100 when every applicable check passes; skipped checks are shown separately in coverage.
 4. Select **Download report** for a self-contained HTML report, or **JSON** for machine-readable output.
 
 ToolMesh generates a per-install demo-only `DEMO_API_KEY` for saved stdio profiles that target `examples/demo_server.py` when the variable is missing. This also repairs older manually named demo profiles on startup. The generated value is stored with the local server configuration and masked in the UI. The fake in-memory demo CRM only checks that the variable is present; it does not use a real credential.
 
-If you run `examples/demo_server.py` outside ToolMesh, provide any non-empty `DEMO_API_KEY` in that process's environment for `lookup_customer` to work.
+If you run `examples/demo_server.py` outside ToolMesh, `lookup_customer` uses a fake local-only key when `DEMO_API_KEY` is unset. You may set any non-empty value to override it; the demo does not implement real authentication.
 
 To run ToolMesh from PowerShell on Windows:
 
@@ -168,7 +168,7 @@ Failed checks show a specific diagnosis (such as command not found, timeout, han
 
 - Tool execution is **opt-in** for every run and needs explicit consent. *Discovery only* calls no tools. *Read-only* calls only tools marked `readOnlyHint`. Safe mode is on by default and skips names suggesting delete/remove/drop/send/pay operations and tools marked `destructiveHint`. Unsafe tools need *All tools*, safe mode off, and a separate acknowledgement.
 - Missing/invalid/unexpected-argument and repeatability probes are off by default. They require *All tools*, exact tool names, normal execution consent, and a separate side-effect acknowledgement; use isolated test servers only.
-- Scores use registry-defined weights (critical 3, high 2, medium 1); a pass earns full weight, a warning half, and a fail or skip none. See the [complete check catalog and scoring rules](docs/CHECKS.md).
+- Scores use registry-defined weights (critical 3, high 2, medium 1) over applicable checks only; a pass earns full weight, a warning half, a fail none, and skips are excluded. Coverage separately reports the percentage of checks that ran. See the [complete check catalog and scoring rules](docs/CHECKS.md).
 - ToolMesh does **not** sandbox the server process. It runs with your user permissions, so only test servers you trust, or run ToolMesh inside a VM or Windows Sandbox for untrusted code.
 - The web UI listens on `127.0.0.1` only. It rejects requests addressed to other host names (DNS-rebinding protection) and rejects cross-site POSTs.
 - Server profiles, including environment values, headers, URLs, and arguments, are stored in plain text in `data\toolmesh.db` on your machine. Recognizable credentials are masked in the UI and configured secrets are redacted from results/logs. JSON exports omit raw tool arguments, output payloads, and server stderr; set `TOOLMESH_DATA` to store data elsewhere.
@@ -207,9 +207,10 @@ prints the exact URL; open that URL rather than assuming port 8420.
 the working directory and arguments in the server profile. ToolMesh does not
 run the command through a shell.
 
-**Why is the score below 100 when no checks failed?** Skipped checks do not
-earn points. Enable only the checks that are safe for your server, and review
-the check catalog before granting tool-execution consent.
+**Why is coverage below 100 when the score is 100?** Skipped checks do not
+lower the score, but they reduce coverage. The run details show flags for
+optional tool execution, protocol-version checks, and advanced probes; only
+enable execution/probes when safe for your server.
 
 **Does a passing report certify Claude Desktop, Cursor, or VS Code?** No. It
 reports what ToolMesh's reference client exercised; it does not launch or

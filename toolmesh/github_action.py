@@ -75,11 +75,19 @@ def prepare_github_report(json_path: Path, html_path: Path) -> tuple[str, str, s
         f"{summary.get('passed', 0)} passed, {summary.get('failed', 0)} failed, "
         f"{summary.get('warnings', 0)} warnings, {summary.get('skipped', 0)} skipped"
     )
+    coverage = ""
+    if "coverage_percent" in summary:
+        coverage = (
+            f"**Coverage:** {summary['coverage_percent']}% of checks ran "
+            f"({summary.get('checks_run', 0)}/{summary.get('checks_total', 0)})\n\n"
+            f"{summary.get('coverage_hint', '')}\n\n"
+        )
     markdown = (
         f"## ToolMesh: {name}\n\n"
         f"**Score:** {summary.get('score', 'unknown')}/100 - "
         f"{summary.get('verdict', 'unknown')}\n\n"
         f"**Checks:** {checks}\n\n"
+        f"{coverage}"
         f"HTML report: `{html_path.name}` (uploaded as a workflow artifact).\n"
     )
     return markdown, str(summary.get("score", "")), str(summary.get("verdict", ""))

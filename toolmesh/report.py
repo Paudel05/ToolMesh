@@ -129,10 +129,20 @@ def report_html(server: dict, run: dict, comparison: dict | None) -> str:
                  f"<td>{e(v.get('error') or '')}</td></tr>" for v in r.get("version_matrix") or [])
     breakdown = (s.get("score_breakdown") or {}).get("categories") or []
     breakdown_rows = "".join(
-        f"<tr><td>{e(row.get('category'))}</td><td>{e(row.get('score'))}%</td>"
+        f"<tr><td>{e(row.get('category'))}</td><td>{e(row.get('score')) + '%' if row.get('score') is not None else '—'}</td>"
         f"<td>{e(row.get('earned_weight'))}</td><td>{e(row.get('available_weight'))}</td></tr>"
         for row in breakdown
     )
+    if s.get("coverage_percent") is None:
+        coverage_markup = '<p class="meta">Coverage was not recorded for this run.</p>'
+        scoring_note = "This run uses the scoring formula recorded when it was completed."
+    else:
+        coverage_markup = (
+            f'<p class="meta"><b>Coverage:</b> {e(s.get("coverage_percent"))}% of checks ran '
+            f'({e(s.get("checks_run", 0))}/{e(s.get("checks_total", 0))}).</p>'
+            f'<p class="meta">{e(s.get("coverage_hint"))}</p>'
+        )
+        scoring_note = "Skipped checks are excluded from the score denominator."
     latency = r.get("latency_summary") or {}
 
     resources = r.get("resources") or []
@@ -193,7 +203,8 @@ pre{{font:12px/1.45 "IBM Plex Mono",Consolas,monospace;background:#F1F4F8;paddin
 <div class="meta">Run {e(run['id'])} &middot; {e(r.get('started_at'))} &middot; {e(r.get('duration_ms'))} ms &middot; ToolMesh {e((r.get('environment') or {}).get('toolmesh'))}, MCP Python SDK {e((r.get('environment') or {}).get('mcp_sdk'))}</div>
 <div class="verdict"><div><b>{e(s.get('score'))}</b>/100</div><div><b style="font-size:20px">{e(VERDICT_TEXT.get(s.get('verdict'), s.get('verdict')))}</b><br>
 {e(s.get('passed'))} passed, {e(s.get('failed'))} failed, {e(s.get('warnings'))} warnings, {e(s.get('skipped'))} skipped</div></div>
-<p class="meta">Score formula: {e(s.get('score_formula') or '(earned check weight / available check weight) * 100; pass=1, warn=0.5, fail/skip=0')}. Skipped checks count in the denominator and do not earn points.</p>
+{coverage_markup}
+<p class="meta">Score formula: {e(s.get('score_formula') or '(earned weight / applicable non-skipped weight) * 100; pass=1, warn=0.5, fail=0')}. {e(scoring_note)}</p>
 {('<h2>Weighted score by category</h2><table><tr><th>Category</th><th>Score</th><th>Earned weight</th><th>Available weight</th></tr>' + breakdown_rows + '</table>') if breakdown_rows else ''}
 <p class="statement">{e(r.get('compatibility_statement'))}</p>
 <h2>Server</h2>

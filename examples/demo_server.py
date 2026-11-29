@@ -12,7 +12,7 @@ Run modes:
   python examples/demo_server.py --http --token secret123   # HTTP requiring "Authorization: Bearer secret123"
 
 Environment:
-  DEMO_API_KEY   if set, the `lookup_customer` tool works; otherwise it fails with an auth error.
+  DEMO_API_KEY   optional override for the fake CRM key; defaults to a local demo-only value.
 """
 
 from __future__ import annotations
@@ -71,8 +71,8 @@ def get_weather(
 
 @server.tool(annotations=ToolAnnotations(read_only_hint=True))
 def lookup_customer(customer_id: Annotated[str, Field(description="The ID of the customer to look up.")]) -> dict:
-    """Look up a customer in a (fake) CRM. Requires DEMO_API_KEY."""
-    key = os.environ.get("DEMO_API_KEY")
+    """Look up a customer in a fake CRM using the demo-only default or DEMO_API_KEY override."""
+    key = os.environ.get("DEMO_API_KEY", "local-demo-only")
     if not key:
         raise ToolError("401 Unauthorized: DEMO_API_KEY environment variable is not set")
     return {"customer_id": customer_id, "name": "Ada Lovelace", "plan": "pro"}

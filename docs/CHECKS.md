@@ -9,12 +9,15 @@ multiple tools.
 
 ## Scoring
 
-The score is the sum of earned check weights divided by the available check
-weights, multiplied by 100. A pass earns its full weight, a warning earns half,
-and a failure or skip earns zero. Skips remain in the denominator to make
-untested coverage visible. Critical checks weigh 3, high checks weigh 2, and
-medium checks weigh 1. The dashboard shows category-level earned and available
-weights. A run that cannot complete the MCP session has a score of zero.
+The score is the sum of earned check weights divided by the weights of
+applicable (non-skipped) checks, multiplied by 100. A pass earns its full
+weight, a warning earns half, and a failure earns zero. Skipped checks are
+excluded from both sides of the score formula. Coverage is reported separately
+as the percentage of pass, fail, and warning checks out of those checks plus
+skips. Critical checks weigh 3, high checks weigh 2, and medium checks weigh 1.
+The dashboard and CLI use the same engine summary and category-level weights.
+A run that cannot complete the MCP session still has a failed verdict; its
+score reflects only the applicable checks that were evaluated.
 
 | Severity | Weight | Meaning |
 |---|---:|---|

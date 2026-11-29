@@ -10,7 +10,7 @@ from toolmesh.diagnostics import (
     redact,
     redact_sensitive_fields,
 )
-from toolmesh.engine import Recorder, run_suite
+from toolmesh.engine import Recorder, root_cause_line, run_suite
 import anyio
 
 
@@ -28,6 +28,36 @@ class SecretHandlingTests(unittest.TestCase):
         for error, expected in cases:
             with self.subTest(expected=expected):
                 self.assertEqual(classify(error)["diagnostic_category"], expected)
+
+    def test_missing_environment_credentials_are_configuration_not_auth_errors(self):
+        missing_env = classify(
+            None,
+            text="Error executing tool lookup_customer: 401 Unauthorized: "
+            "DEMO_API_KEY environment variable is not set",
+        )
+        generic_missing_key = classify(RuntimeError("401 Unauthorized: missing API key"))
+        invalid_key = classify(RuntimeError("401 Unauthorized: invalid API key"))
+
+        self.assertEqual(missing_env["category"], "CONFIG")
+        self.assertEqual(missing_env["diagnostic_category"], "configuration_error")
+        self.assertIn("DEMO_API_KEY", missing_env["hint"])
+        self.assertEqual(generic_missing_key["category"], "CONFIG")
+        self.assertEqual(invalid_key["category"], "AUTH")
+
+    def test_root_cause_line_reassembles_wrapped_server_log(self):
+        server_log = (
+            "INFO Tool 'lookup_customer' failed: server.py:453\n"
+            " 'Error executing tool\n"
+            " lookup_customer: 401 Unauthorized:\n"
+            " DEMO_API_KEY environment variable is\n"
+            " not set'"
+        )
+
+        self.assertEqual(
+            root_cause_line(server_log),
+            "Error executing tool lookup_customer: 401 Unauthorized: "
+            "DEMO_API_KEY environment variable is not set",
+        )
 
     def test_handshake_failure_includes_stderr_excerpt(self):
         recorder = Recorder(None)

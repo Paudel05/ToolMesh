@@ -473,6 +473,18 @@ def validate_content_blocks(content: list[dict]) -> list[str]:
 def root_cause_line(log: str) -> str:
     import re
     lines = [line.strip() for line in log.splitlines()]
+    flattened = " ".join(line for line in lines if line)
+    for marker in ("Error executing tool", "Traceback (most recent call last):"):
+        start = flattened.find(marker)
+        if start >= 0:
+            quoted = start > 0 and flattened[start - 1] in ("'", '"')
+            root = flattened[start:]
+            if quoted and root.endswith(flattened[start - 1]):
+                root = root[:-1]
+            return root
+    exception = re.search(r"\b[\w.]+(?:Error|Exception):", flattened)
+    if exception:
+        return flattened[exception.start():]
     hits = [
         line
         for line in lines
@@ -480,7 +492,7 @@ def root_cause_line(log: str) -> str:
         and "UnexpectedToolError" not in line
         and "ToolError" not in line.split(":")[0]
     ]
-    return (hits[0] if hits else (lines[-1] if lines else ""))[:240]
+    return hits[0] if hits else (lines[-1] if lines else "")
 
 
 def preview_content(content: list[dict], structured: Any) -> str:
@@ -1136,7 +1148,10 @@ async def _execute_tools(session, tools, opts, rec: Recorder, result, stderr: St
                         details={"arguments": args, "result": rd, "server_log": server_log or None})
                 if server_log and entry["output_preview"].strip().startswith("Error executing tool"):
                     entry["note"] = "Server hid the exception from the client; cause recovered from server stderr."
-                    rec.checks[-1]["message"] += f"  | root cause (server log): {root_cause_line(server_log)}"
+                    root_cause = root_cause_line(server_log)
+                    if len(root_cause) < 40 and entry["output_preview"].strip():
+                        root_cause = entry["output_preview"].strip()
+                    rec.checks[-1]["message"] += f"  | root cause (server log): {root_cause}"
             elif problems:
                 entry["status"] = "fail"
                 entry["failure_class"] = "PROTOCOL"
@@ -1238,10 +1253,61 @@ async def _version_matrix(cfg, opts, rec: Recorder, result, stream_errors):
 
 # --------------------------------------------------------------------------- summary
 
+def _coverage_hint(checks: list[dict]) -> str:
+    skipped = [check for check in checks if check.get("status") == "skip"]
+    if not skipped:
+        return "All checks ran; no additional flags are needed."
+
+    suggestions: list[str] = []
+    messages = {
+        check_id: " ".join(
+            item.get("message", "").lower() for item in skipped if item.get("id") == check_id
+        )
+        for check_id in {check.get("id") for check in skipped}
+    }
+    execution_message = messages.get("EXEC-001", "")
+    if "tool execution disabled" in execution_message or "readonlyhint" in execution_message:
+        suggestions.append("run eligible tools with --execute-mode non_destructive --consent")
+    if "potentially destructive" in execution_message:
+        suggestions.append(
+            "include destructive tools only with --execute-mode all --unsafe-tools "
+            "--unsafe-tool-consent --consent"
+        )
+    if "not selected for execution" in execution_message:
+        suggestions.append("select additional tools with --tool NAME")
+    if "timeout" in execution_message or "connection failure" in execution_message:
+        suggestions.append("fix the earlier timeout or connection failure before rerunning")
+
+    if "VER-001" in messages:
+        suggestions.append("run protocol-version checks with --version-matrix")
+    probe_ids = ("ERR-002", "ERR-003", "ERR-004")
+    if any("disabled" in messages.get(check_id, "") for check_id in probe_ids):
+        suggestions.append(
+            "enable negative-input probes with --execute-mode all --consent --tool NAME "
+            "--negative-tests --unsafe-probe-consent"
+        )
+    if "disabled by default" in messages.get("STAB-001", ""):
+        suggestions.append(
+            "enable repeatability probes with --execute-mode all --consent --tool NAME "
+            "--repeat-tests --unsafe-probe-consent"
+        )
+    if any(
+        check.get("id") in ("RES-001", "PROMPT-001", "TOOLS-001")
+        and "capability" in str(check.get("message", "")).lower()
+        for check in skipped
+    ):
+        suggestions.append("resource and prompt checks require the server to declare those capabilities")
+
+    if suggestions:
+        return "To run more checks: " + "; ".join(dict.fromkeys(suggestions)) + "."
+    return "Some checks were skipped after earlier failures; resolve those findings and rerun."
+
+
 def summarize(checks: list[dict], fatal: bool) -> dict:
     counts = {s: sum(1 for c in checks if c["status"] == s) for s in ("pass", "fail", "warn", "skip", "info")}
-    scored = counts["pass"] + counts["fail"] + counts["warn"] + counts["skip"]
-    category_totals: dict[str, dict[str, float | int | str]] = {}
+    scored = counts["pass"] + counts["fail"] + counts["warn"]
+    coverage_total = scored + counts["skip"]
+    category_totals: dict[str, dict[str, float | int | str | None]] = {}
     earned_weight = 0.0
     available_weight = 0.0
     for check in checks:
@@ -1256,17 +1322,20 @@ def summarize(checks: list[dict], fatal: bool) -> dict:
             "earned_weight": 0.0, "available_weight": 0.0,
         })
         category_row[{"pass": "passed", "fail": "failed", "warn": "warnings", "skip": "skipped"}[status]] += 1
+        if status == "skip":
+            continue
         available_weight += weight
         category_row["available_weight"] += weight
         earned = weight if status == "pass" else weight * 0.5 if status == "warn" else 0.0
         earned_weight += earned
         category_row["earned_weight"] += earned
     score = round(100 * earned_weight / available_weight) if available_weight else 0
+    coverage = round(100 * scored / coverage_total, 1) if coverage_total else 0.0
     breakdown = []
     for category_row in category_totals.values():
         row_weight = float(category_row["available_weight"])
         row_earned = float(category_row["earned_weight"])
-        category_row["score"] = round(100 * row_earned / row_weight) if row_weight else 0
+        category_row["score"] = round(100 * row_earned / row_weight) if row_weight else None
         category_row["earned_weight"] = round(row_earned, 1)
         category_row["available_weight"] = round(row_weight, 1)
         breakdown.append(category_row)
@@ -1283,8 +1352,10 @@ def summarize(checks: list[dict], fatal: bool) -> dict:
     else:
         verdict = "passed"
     return {"total": len(checks), "passed": counts["pass"], "failed": counts["fail"], "warnings": counts["warn"],
-            "skipped": counts["skip"], "scored_checks": scored, "score": 0 if fatal else score,
-            "score_formula": "(earned check weight / available check weight) * 100; pass=1, warn=0.5, fail/skip=0",
+            "skipped": counts["skip"], "scored_checks": scored, "checks_run": scored,
+            "checks_total": coverage_total, "coverage_percent": coverage,
+            "coverage_hint": _coverage_hint(checks), "score": score,
+            "score_formula": "(earned weight / applicable non-skipped weight) * 100; pass=1, warn=0.5, fail=0",
             "score_breakdown": {
                 "earned_weight": round(earned_weight, 1),
                 "available_weight": round(available_weight, 1),

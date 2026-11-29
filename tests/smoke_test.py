@@ -30,7 +30,7 @@ def main() -> int:
         "command": sys.executable,
         "args": [DEMO],
         "cwd": str(ROOT),
-        "env": {"DEMO_API_KEY": "toolmesh-demo-key"},
+        "env": {},
     }
     opts = {
         "execute_mode": "all",
@@ -80,18 +80,23 @@ def main() -> int:
         and any(c["id"] == "STAB-001" and c["status"] == "skip" for c in r1["checks"]),
         "opt-in negative-input and repeatability checks are explicitly reported as skipped",
     )
-    expect(r1["summary"]["score"] < 100, "unexecuted checks cannot be hidden behind a perfect score")
+    expect(r1["summary"]["score"] == 100, "skipped checks do not reduce the score")
+    expect(r1["summary"]["coverage_percent"] < 100, "coverage reports the checks that actually ran")
 
-    print("2. Missing demo API key is classified correctly")
-    auth_cfg = {**base, "env": {}}
+    print("2. Explicitly empty demo API key is classified as configuration")
+    auth_cfg = {**base, "env": {"DEMO_API_KEY": ""}}
     auth_opts = {**opts, "tool_selection": ["lookup_customer"], "version_matrix": False}
     auth_result = anyio.run(run_suite, auth_cfg, auth_opts, None)
     expect(
-        by_target(auth_result, "EXEC-001", "lookup_customer")["failure_class"] == "AUTH",
-        "missing API key classified as AUTH",
+        by_target(auth_result, "EXEC-001", "lookup_customer")["failure_class"] == "CONFIG",
+        "empty API key classified as configuration",
+    )
+    expect(
+        "DEMO_API_KEY" in by_target(auth_result, "EXEC-001", "lookup_customer")["hint"],
+        "configuration hint names DEMO_API_KEY",
     )
     expect(by_target(auth_result, "VER-001")["status"] == "skip", "disabled version matrix is reported as skipped")
-    expect(auth_result["summary"]["score"] < 100, "skipped execution checks cannot produce a perfect score")
+    expect(auth_result["summary"]["score"] < 100, "the configuration failure reduces the score")
 
     print("3. Run with a stdout-polluting build (regression scenario)")
     secret = "sk-test-secret-value-42"
