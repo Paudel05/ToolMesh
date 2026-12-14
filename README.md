@@ -7,11 +7,10 @@ ToolMesh is a local developer test harness, not a hosted or multi-user service. 
 ## 60-second quickstart (Windows)
 
 1. Install **Python 3.11 or newer** from https://www.python.org/downloads/. Tick **"Add python.exe to PATH"** during setup.
-   
-3. Unzip `toolmesh.zip`, for example to `C:\ToolMesh`.
-4. Double-click **`start_toolmesh.bat`**.
-   The first launch creates `.venv` and installs the dependencies, which takes about a minute and needs internet. Later launches start in seconds.
-5. Your browser opens the dashboard. If port 8420 is busy, ToolMesh selects the next available port and prints the exact URL.
+2. Run `git clone https://github.com/Paudel05/ToolMesh.git` (needs Git), then open the `ToolMesh` folder.
+3. Double-click **`start_toolmesh.bat`**.
+
+4. Your browser opens the dashboard. If port 8420 is busy, ToolMesh selects the next available port and prints the exact URL.
 
 To launch from a terminal (PowerShell) instead:
 
