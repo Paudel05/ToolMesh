@@ -10,7 +10,8 @@ Copy [the example workflow](../examples/github-workflow.yml) into
 demo. To test your own server, replace the action input with one of:
 
 ```yaml
-- uses: OWNER/REPOSITORY@v0.2.0 # replace with the published repository
+- uses: Paudel05/ToolMesh@v0.2.0
+
   with:
     stdio-command: python path/to/server.py
     report-path: artifacts/mcp-report.html
@@ -18,7 +19,7 @@ demo. To test your own server, replace the action input with one of:
 ```
 
 ```yaml
-- uses: OWNER/REPOSITORY@v0.2.0 # replace with the published repository
+- uses: Paudel05/ToolMesh@v0.2.0
   with:
     url: https://mcp.example.com/mcp
     transport: http
