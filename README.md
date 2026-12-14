@@ -1,6 +1,6 @@
 # ToolMesh — MCP compatibility testing
 
-ToolMesh connects to an MCP server with the official MCP Python SDK. It runs protocol, discovery, schema, tool-execution, auth/config and error-handling checks against it. Every run is saved on your computer, so you can compare runs and catch regressions.
+ToolMesh connects to an MCP server with the official MCP Python SDK. It runs protocol, discovery, schema, tool-execution, auth/config and error-handling checks against it. Every run is saved on your computer, so you can compare runs and catch regressions. 
 
 ToolMesh is a local developer test harness, not a hosted or multi-user service. Review [installation](docs/installation.md), [client setup](docs/client-compatibility.md), [check catalog](docs/CHECKS.md), [architecture and security](docs/architecture-and-security.md), the [verification record](docs/verification.md), [contribution guide](CONTRIBUTING.md), [changelog](CHANGELOG.md), and [MIT license](LICENSE).
 
