@@ -2,7 +2,7 @@
 
 ## Requirements
 
-- Python 3.10 or newer. Python 3.11+ is recommended; Python 3.10 is end-of-life.
+- Python 3.11 or newer. Python 3.11+ is recommended; Python 3.10 is end-of-life.
 - Internet access is needed for the first dependency installation.
 - ToolMesh's dashboard binds to `127.0.0.1` and opens in a local browser.
 

@@ -5,13 +5,9 @@ from __future__ import annotations
 import re
 from typing import Any
 
-import builtins
+
 from urllib.parse import parse_qsl, quote, unquote, urlencode, urlsplit, urlunsplit
 
-if hasattr(builtins, "BaseExceptionGroup"):
-    BaseExceptionGroup = builtins.BaseExceptionGroup
-else:  # Python 3.10 (exceptiongroup is installed with anyio)
-    from exceptiongroup import BaseExceptionGroup  # type: ignore[no-redef]
 
 SECRET_KEY_PATTERN = re.compile(r"(token|secret|password|passwd|api[_-]?key|apikey|auth|credential|private|session|cookie)", re.I)
 MASK = "********"

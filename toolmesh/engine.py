@@ -33,7 +33,7 @@ from mcp_types.version import HANDSHAKE_PROTOCOL_VERSIONS, KNOWN_PROTOCOL_VERSIO
 
 from . import __version__
 from .diagnostics import (
-    BaseExceptionGroup,
+   
     classify,
     collect_secrets,
     exc_text,

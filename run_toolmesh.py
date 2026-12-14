@@ -30,8 +30,8 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--no-browser", action="store_true")
     args = ap.parse_args(argv)
 
-    if sys.version_info < (3, 10):
-        print('ToolMesh needs Python 3.10 or newer.')
+    if sys.version_info < (3, 11):
+        print('ToolMesh needs Python 3.11 or newer.')
         sys.exit(1)
     try:
         import uvicorn  # noqa: F401
