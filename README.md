@@ -217,10 +217,8 @@ enable execution/probes when safe for your server.
 reports what ToolMesh's reference client exercised; it does not launch or
 certify third-party clients.
 
-Unit and smoke-test CI is defined for Windows and Linux with Python 3.10–3.13
+Unit and smoke-test CI is defined for Windows and Linux with Python 3.11–3.13
 in `.github/workflows/ci.yml`. The GitHub Action and an example MCP workflow are
-documented in [docs/github-action.md](docs/github-action.md). These workflows
-have not yet been run on GitHub from this workspace because no Git remote is
-configured.
+documented in [docs/github-action.md](docs/github-action.md). 
 
 REST API: `GET /health`, `GET/POST /api/servers`, `GET/PUT/DELETE /api/servers/{id}`, `GET/POST /api/servers/{id}/runs`, `GET /api/servers/{id}/badge.svg`, `GET /api/import-configs/detect`, `POST /api/import-configs/preview|import`, `GET /api/runs/{id}`, `GET /api/runs/{id}/report.html|json`, `GET /api/compare?base=&head=`.
