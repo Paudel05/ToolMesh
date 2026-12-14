@@ -13,7 +13,7 @@
 - Added preview-first imports for Claude Desktop, Cursor, and VS Code configs.
 - Added editable package installation, the `toolmesh` console command, and
   Windows/Linux CI coverage.
-  - Dropped Python 3.10 support; Python 3.11 or newer is required.
+- Dropped Python 3.10 support; Python 3.11 or newer is required.
 
 ## 0.1.0
 

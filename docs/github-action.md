@@ -11,7 +11,6 @@ demo. To test your own server, replace the action input with one of:
 
 ```yaml
 - uses: Paudel05/ToolMesh@v0.2.0
-
   with:
     stdio-command: python path/to/server.py
     report-path: artifacts/mcp-report.html
