@@ -221,3 +221,5 @@ in `.github/workflows/ci.yml`. The GitHub Action and an example MCP workflow are
 documented in [docs/github-action.md](docs/github-action.md).
 
 REST API: `GET /health`, `GET/POST /api/servers`, `GET/PUT/DELETE /api/servers/{id}`, `GET/POST /api/servers/{id}/runs`, `GET /api/servers/{id}/badge.svg`, `GET /api/import-configs/detect`, `POST /api/import-configs/preview|import`, `GET /api/runs/{id}`, `GET /api/runs/{id}/report.html|json`, `GET /api/compare?base=&head=`.
+
+![Everything reference server](docs/screenshots/everything-server.png)
