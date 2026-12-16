@@ -1345,6 +1345,7 @@ def summarize(checks: list[dict], fatal: bool) -> dict:
             classes[c["failure_class"]] = classes.get(c["failure_class"], 0) + 1
     if fatal:
         verdict = "failed"
+        score = 0  # no MCP session: a partial score would be misleading
     elif counts["fail"]:
         verdict = "issues"
     elif counts["warn"]:
