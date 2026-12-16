@@ -84,3 +84,13 @@ Use **Add server** and provide either:
 The **Test connection** button performs a discovery-only connection and MCP initialize handshake before saving; it never calls server tools.
 
 ToolMesh runs the configured process with a small inherited system environment and only the extra variables saved with that profile. It does not sandbox the process.
+
+### Windows: npm-installed servers
+
+`npx` and `.cmd` wrappers can fail when ToolMesh starts them (for example an npm 404 from `npx`, or `Unknown transport: ...\name.cmd` from the server). The most reliable setup is to install the server globally and start it with `node` and the script path:
+Then add the server with:
+
+- **Command:** `node`
+- **Arguments** (one per line): the full path to the package's `dist\index.js`, for example `C:\Users\<you>\AppData\Roaming\npm\node_modules\@modelcontextprotocol\server-everything\dist\index.js`, then `stdio` if the server takes a transport argument.
+
+Check the path with `dir "$env:APPDATA\npm\node_modules\@modelcontextprotocol\server-everything\dist"`. The same pattern works for other npm-installed servers. If a server prints usage text to stdout, the **Clean stdout** check fails, which usually means its arguments are wrong.

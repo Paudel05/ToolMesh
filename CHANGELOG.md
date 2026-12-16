@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- A run that cannot establish an MCP session now scores 0 instead of a partial score.
+- Documented how to run npm-installed MCP servers on Windows.
+
 ## 0.2.0
 
 - Added stdio, Streamable HTTP, and legacy SSE transports with per-server
